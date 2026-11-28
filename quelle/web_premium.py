@@ -11,7 +11,7 @@ rep(r"""        <h2><span data-ic="plus"></span>Essen eintragen</h2>
         <form id="foodForm" novalidate>""", r"""        <h2><span data-ic="plus"></span>Essen eintragen</h2>
         <div class="prem-row">
           <button type="button" class="btn ghost prem" id="photoBtn"><span data-ic="camera"></span>Foto vom Essen<span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
-          <button type="button" class="btn ghost prem" id="scanBtn"><span data-ic="barcode"></span>Barcode scannen<span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
+          <button type="button" class="btn ghost prem" id="scanBtn" aria-pressed="false"><span data-ic="barcode"></span><span id="scanBtnTxt">Barcode scannen</span><span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
         </div>
         <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
         <p class="note" id="premStatus" hidden></p>
@@ -32,6 +32,7 @@ rep(r"""        <h2><span data-ic="plus"></span>Essen eintragen</h2>
         <form id="foodForm" novalidate>""")
 
 rep(r""".fopt{display:grid;""", r""".prem-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.prem-row .btn[aria-pressed="true"]{background:var(--go);color:var(--on-go)}
 .prem-row .btn{align-self:stretch;min-height:52px;font-size:.95rem;padding:0 10px;flex-wrap:wrap}
 .pbadge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:999px;background:var(--sun);color:#3A2500;font:800 .62rem var(--font-body);letter-spacing:.04em}
 .pbadge .ic{width:12px;height:12px;fill:#3A2500;stroke:none}
@@ -96,9 +97,11 @@ $('#photoIn').addEventListener('change',async e=>{
 /* Barcode: Kamera mit BarcodeDetector, sonst Nummer eintippen; Nährwerte von Open Food Facts */
 let scanStream=null,scanTimer=null,offProduct=null;
 function closeCam(){clearTimeout(scanTimer);if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}$('#scanVideo').hidden=true;}
+function setScanOpen(open){$('#scanBox').hidden=!open;$('#scanBtn').setAttribute('aria-pressed',String(open));$('#scanBtnTxt').textContent=open?'Scanner schließen':'Barcode scannen';if(!open)closeCam();}
 $('#scanBtn').addEventListener('click',async()=>{
+  if(!$('#scanBox').hidden){setScanOpen(false);return;}
   if(needPremium())return;
-  $('#scanBox').hidden=false;$('#offCard').hidden=true;$('#eanIn').value='';premStatus('');
+  setScanOpen(true);$('#offCard').hidden=true;$('#eanIn').value='';premStatus('');
   $('#scanBox').scrollIntoView({behavior:'smooth',block:'nearest'});
   if(!('BarcodeDetector' in window)||!navigator.mediaDevices){$('#scanMsg').textContent='Dein Browser kann Barcodes nicht selbst lesen. Tipp einfach die Nummer unter dem Barcode ein.';return;}
   try{
@@ -114,7 +117,7 @@ $('#scanBtn').addEventListener('click',async()=>{
     tick();
   }catch(e){closeCam();$('#scanMsg').textContent='Die Kamera ist nicht freigegeben. Tipp die Nummer unter dem Barcode ein oder erlaube den Kamerazugriff.';}
 });
-$('#scanClose').addEventListener('click',()=>{closeCam();$('#scanBox').hidden=true;});
+$('#scanClose').addEventListener('click',()=>setScanOpen(false));
 $('#eanGo').addEventListener('click',()=>lookupEAN($('#eanIn').value));
 $('#eanIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lookupEAN($('#eanIn').value);}});
 function offGroups(p,per){
@@ -146,7 +149,7 @@ async function lookupEAN(raw){
     const unit=/ml|cl|\bl\b/i.test(p.quantity||'')?'ml':'g';
     const name=[String(p.product_name_de||p.product_name||'').trim(),String(p.brands||'').split(',')[0].trim()].filter(Boolean).join(' · ')||('Produkt '+code);
     offProduct={name,per,unit,serving:num0(p.serving_quantity),groups:offGroups(p,per)};
-    closeCam();$('#scanBox').hidden=true;renderOff(offProduct.serving||100);
+    setScanOpen(false);renderOff(offProduct.serving||100);
   }catch(e){$('#scanMsg').textContent='Die Produktdatenbank ist gerade nicht erreichbar. Bitte später noch einmal versuchen.';}
 }
 function renderOff(amount){
