@@ -106,7 +106,9 @@ $('#scanBtn').addEventListener('click',async()=>{
   if(!('BarcodeDetector' in window)||!navigator.mediaDevices){$('#scanMsg').textContent='Dein Browser kann Barcodes nicht selbst lesen. Tipp einfach die Nummer unter dem Barcode ein.';return;}
   try{
     const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});
-    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    if($('#scanBox').hidden){stream.getTracks().forEach(t=>t.stop());return;}
+    scanStream=stream;
     const v=$('#scanVideo');v.srcObject=scanStream;v.hidden=false;await v.play();
     $('#scanMsg').textContent='Halte den Barcode ruhig in die Kamera.';
     const tick=async()=>{
