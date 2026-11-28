@@ -191,6 +191,11 @@ textarea.txt{height:auto;min-height:84px;padding:10px 12px;font-weight:500;line-
 
 /* Charts */
 .chart{width:100%;min-width:0}
+.chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.chart-head .seg button{min-height:40px;padding:0 12px;font-size:.9rem}
+.raw-line{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:3 4;opacity:.8}
+.raw-dot{fill:var(--surface);stroke:var(--muted);stroke-width:1.5}
+.tr-line{fill:none;stroke:var(--go);stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem;color:var(--muted);font-weight:600}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -480,8 +485,10 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
       </section>
     </div>
     <section class="card">
-      <h2><span data-ic="trend"></span>Gewichtsverlauf</h2>
-      <div class="legend"><span style="color:var(--go)"><i class="sw"></i><b style="color:var(--muted)">Gewicht</b></span><span style="color:var(--sun)"><i class="sw dash"></i><b style="color:var(--muted)">Zielgewicht</b></span><span style="color:var(--muted)"><i class="sw dash"></i><b>Weg zum Zieldatum</b></span></div>
+      <div class="chart-head"><h2><span data-ic="trend"></span>Gewichtsverlauf</h2>
+        <div class="seg" id="trendSeg" role="group" aria-label="Anzeige"><button type="button" data-tm="echt">Echte Werte</button><button type="button" data-tm="trend">Trend</button><button type="button" data-tm="beides">Beides</button></div></div>
+      <div class="legend" id="cwLegend"></div>
+      <p class="note" id="trendNote"></p>
       <div class="chart" id="cw"></div>
     </section>
     <section class="card">
@@ -1313,6 +1320,7 @@ function renderWeightEmpty(){
     ${g?`<div class="trk"><div class="trk-labels"><span>${ic('target')}Dein Ziel <b class="num">${fmt1(g.goalWeight)} kg</b>${g.goalDate?' bis '+fmtDate(g.goalDate):''}</span></div></div>`:''}
     <div><button class="btn sun" type="button" data-go-entry>${ic('scale')}Erste Messung eintragen</button></div>`;
   $('#weekly').innerHTML=`<h2>${ic('target')}Wochenziel</h2><p class="lead">${g&&g.goalDate?'Nach deiner ersten Messung rechnet die Waage hier aus, wie viel du pro Woche abnehmen musst.':'Leg ein Zielgewicht und ein Zieldatum fest. Nach deiner ersten Messung rechnet die Waage hier aus, wie viel du pro Woche abnehmen musst.'}</p>${g&&g.goalDate?'':`<button class="btn ghost" type="button" data-go-goal>${ic('flag')}Ziel festlegen</button>`}`;
+  $('#trendSeg').hidden=true;$('#cwLegend').innerHTML='';$('#trendNote').textContent='';
   $('#cw').innerHTML=`<div class="empty">${ic('trend')} Hier entsteht dein Gewichtsverlauf, sobald du deine erste Messung eingetragen hast.</div>`;
   $('#cc').innerHTML=`<div class="empty">${ic('muscle')} Trag bei einer Messung Fett, Wasser und Muskeln ein, dann siehst du hier, wie sich dein Körper verändert.</div>`;
   $('#badges').innerHTML=[{i:'scale',t:'Erster Schritt',d:'Erste Messung erfasst'},{i:'calendar',t:'Eine Woche dabei',d:'7 Tage am Ball'},{i:'dumbbell',t:'Erstes Kilo',d:'1 kg Richtung Ziel'},{i:'rocket',t:'Fünf Kilo',d:'5 kg Richtung Ziel'},{i:'run',t:'Halbzeit',d:'Die Hälfte des Wegs'},{i:'medal',t:'Zehner-Serie',d:'10 Messungen erfasst'},{i:'trophy',t:'Ziel erreicht',d:'Zielgewicht geschafft'}].map(b=>badgeHtml({...b,ok:false})).join('');
@@ -1349,7 +1357,7 @@ function renderHero(v,s){
     <div class="hero-top">
       <div><div class="eyebrow">Aktuelles Gewicht${v.real?'':' · Beispiel'}</div>
         <div class="big">${fmt1(s.cur)}<span class="unit">kg</span></div>
-        <div class="sub">gemessen am ${fmtDate(s.last.date)}</div></div>
+        <div class="sub">gemessen am ${fmtDate(s.last.date)}${trendMode!=='echt'&&v.entries.length>1?` · Trend ${fmt1(trendOf(v.entries).pop().v)} kg`:''}</div></div>
       ${status}
     </div>
     <p class="motto">${motto(s,!!g)}</p>
@@ -1408,6 +1416,18 @@ function xAxis(tmin,tmax,W,H,X){
   for(let i=0;i<n;i++){const t=tmin+(tmax-tmin)*i/(n-1);const a=i===0?'start':i===n-1?'end':'middle';s+=`<text x="${X(t).toFixed(1)}" y="${H-8}" class="tick" text-anchor="${a}">${fmtShort(t)}</text>`;}
   return s;
 }
+/* Geglätteter Trend: exponentiell gewichteter Mittelwert, der Messlücken berücksichtigt.
+   Jeder Tag zieht den Trend um 10 % Richtung neue Messung (wie bei der "Hacker's Diet"). */
+function trendOf(es){
+  let t=null,prev=null;
+  return es.map(e=>{
+    if(t===null)t=e.weight;
+    else{const d=Math.max(1,dayDiff(prev,e.date));t=t+(1-Math.pow(0.9,d))*(e.weight-t);}
+    prev=e.date;return{date:e.date,v:t};
+  });
+}
+let trendMode='beides';
+try{const m=localStorage.getItem('fit-waage-trend');if(['echt','trend','beides'].includes(m))trendMode=m;}catch(e){}
 function svgWeight(es,goal,W){
   const H=W<520?230:270,m={l:44,r:20,t:24,b:30};
   const pts=es.map(e=>({t:parseISO(e.date).getTime(),v:e.weight,d:e.date}));
@@ -1433,10 +1453,19 @@ function svgWeight(es,goal,W){
     s+=`<text x="${m.l+6}" y="${lblY.toFixed(1)}" class="goal-lbl">Ziel ${fmt1(goal.goalWeight)} kg</text>`;
     if(gT){const gx=X(gT);if(gx>lx+2)s+=`<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${gx.toFixed(1)}" y2="${gy.toFixed(1)}" class="plan-line"/>`;s+=`<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="7" class="goal-dot"><title>Zieldatum ${fmtDate(goal.goalDate)}</title></circle>`;}
   }
-  s+=`<path d="${line}" class="w-line"/>`;
-  pts.forEach((p,i)=>{const last=i===pts.length-1;s+=`<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${last?5.5:3.2}" class="${last?'w-dot-last':'w-dot'}"><title>${fmtDate(p.d)}: ${fmt1(p.v)} kg</title></circle>`;});
-  const ty=ly-13>m.t?ly-13:ly+22,anchor=lx>W-70?'end':lx<m.l+40?'start':'middle';
-  s+=`<text x="${lx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}" class="end-lbl">${fmt1(L.v)} kg</text>`;
+  const tr=trendOf(es),showTrend=trendMode!=='echt'&&tr.length>1,showRaw=trendMode!=='trend'||!showTrend;
+  if(showRaw&&!showTrend){
+    s+=`<path d="${line}" class="w-line"/>`;
+    pts.forEach((p,i)=>{const last=i===pts.length-1;s+=`<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${last?5.5:3.2}" class="${last?'w-dot-last':'w-dot'}"><title>${fmtDate(p.d)}: ${fmt1(p.v)} kg</title></circle>`;});
+  }else{
+    if(trendMode==='beides')s+=`<path d="${line}" class="raw-line"/>`;
+    pts.forEach(p=>{s+=`<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${trendMode==='beides'?3:2.4}" class="raw-dot"><title>${fmtDate(p.d)}: ${fmt1(p.v)} kg gemessen</title></circle>`;});
+    s+=`<path d="${tr.map((p,i)=>(i?'L':'M')+X(parseISO(p.date).getTime()).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' ')}" class="tr-line"/>`;
+    const T=tr[tr.length-1];s+=`<circle cx="${lx.toFixed(1)}" cy="${Y(T.v).toFixed(1)}" r="5.5" class="w-dot-last"><title>Trend ${fmt1(T.v)} kg</title></circle>`;
+  }
+  const endV=showTrend?tr[tr.length-1].v:L.v,ey=Y(endV);
+  const ty=ey-13>m.t?ey-13:ey+22,anchor=lx>W-70?'end':lx<m.l+40?'start':'middle';
+  s+=`<text x="${lx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}" class="end-lbl">${showTrend?'Trend ':''}${fmt1(endV)} kg</text>`;
   return s+'</svg>';
 }
 const COMP=[{k:'fat',l:'Fett',c:'var(--fat)'},{k:'water',l:'Wasser',c:'var(--water)'},{k:'muscle',l:'Muskeln',c:'var(--muscle)'}];
@@ -1467,7 +1496,22 @@ function svgComp(es,W){
   labels.forEach(l=>{s+=`<text x="${(W-m.r+10).toFixed(1)}" y="${l.y.toFixed(1)}" class="end-lbl" style="fill:${l.c}">${l.t}</text>`;});
   return s+'</svg>';
 }
+function renderTrendUI(v){
+  $('#trendSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tm===trendMode)));
+  const L=[];
+  if(trendMode==='echt')L.push('<span style="color:var(--go)"><i class="sw"></i><b style="color:var(--muted)">Gewicht</b></span>');
+  else{L.push('<span style="color:var(--go)"><i class="sw" style="border-top-width:4px"></i><b style="color:var(--muted)">Trend (geglättet)</b></span>');
+    L.push(`<span style="color:var(--muted)"><i class="sw dash"></i><b>${trendMode==='beides'?'Gemessen':'Messpunkte'}</b></span>`);}
+  L.push('<span style="color:var(--sun)"><i class="sw dash"></i><b style="color:var(--muted)">Zielgewicht</b></span>');
+  $('#cwLegend').innerHTML=L.join('');
+  const es=v.entries,tr=trendOf(es);
+  if(trendMode==='echt'||tr.length<2){$('#trendNote').textContent='';return;}
+  const T=tr[tr.length-1].v,last=es[es.length-1].weight,diff=last-T;
+  $('#trendNote').textContent=`Der Trend glättet Schwankungen durch Wasser, Salz oder Essen am Vortag. Aktuell ${fmt1(T)} kg, deine letzte Messung liegt ${Math.abs(diff)<0.15?'genau auf dem Trend':fmt1(Math.abs(diff))+' kg '+(diff>0?'darüber':'darunter')}.`;
+}
+$('#trendSeg').addEventListener('click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;trendMode=b.dataset.tm;try{localStorage.setItem('fit-waage-trend',trendMode);}catch(x){}render();});
 function renderCharts(v){
+  $('#trendSeg').hidden=false;renderTrendUI(v);
   const cw=$('#cw'),cc=$('#cc');
   cw.innerHTML=svgWeight(v.entries,v.goal,Math.max(280,Math.round(cw.clientWidth||600)));
   const sc=svgComp(v.entries,Math.max(280,Math.round(cc.clientWidth||600)));
