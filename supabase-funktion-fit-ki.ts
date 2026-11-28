@@ -1,4 +1,4 @@
-// Supabase Edge Function "fit-ki" (optional): Claude schätzt Nährwerte und wertet den Ess-Tag aus.
+// Supabase Edge Function "fit-ki": Claude schätzt Nährwerte (auch aus Fotos, nur Premium) und wertet den Ess-Tag aus.
 // Einrichtung: Dashboard → Edge Functions → Deploy a new function → "Via Editor",
 // Name: fit-ki, diesen Text einfügen, "Verify JWT" AUSschalten (die Funktion prüft die Anmeldung selbst).
 // Danach unter Edge Functions → Secrets: ANTHROPIC_API_KEY = dein Schlüssel von console.anthropic.com
@@ -32,11 +32,17 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const key = Deno.env.get('ANTHROPIC_API_KEY');
-    if (body.ping) return json({ ok: !!key });
+    const premium = async () => { const { data } = await admin.rpc('fit_ist_premium', { p_user: user.id }); return !!data; };
+    if (body.ping) return json({ ok: !!key, premium: await premium() });
     if (!key) return json({ error: 'not_configured' }, 503);
 
     const prompt = String(body.prompt ?? '').slice(0, 20000);
     if (!prompt) return json({ error: 'empty' }, 400);
+    const img = body.image && typeof body.image.data === 'string' ? body.image : null;
+    if (img) {
+      if (!(await premium())) return json({ error: 'premium_required' }, 402);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(img.media_type) || img.data.length > 3_000_000) return json({ error: 'image_invalid' }, 400);
+    }
 
     const { data: count, error: e2 } = await admin.rpc('fit_ki_zaehlen', { p_user: user.id });
     if (e2) return json({ error: 'count_failed' }, 500);
@@ -50,7 +56,9 @@ Deno.serve(async (req) => {
         model: quick ? MODEL_QUICK : MODEL,
         max_tokens: quick ? 1200 : 2000,
         system: 'Du antwortest auf Deutsch. Wenn JSON verlangt ist, antworte nur mit gültigem JSON ohne weiteren Text.',
-        messages: [{ role: 'user', content: prompt }],
+        messages: [{ role: 'user', content: img
+          ? [{ type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.data } }, { type: 'text', text: prompt }]
+          : prompt }],
       }),
     });
     if (r.status === 429 || r.status === 529) return json({ error: 'rate_limited' }, 429);

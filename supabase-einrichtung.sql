@@ -66,3 +66,47 @@ returns int language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.fit_ki_zaehlen(uuid) from public, anon, authenticated;
 grant execute on function public.fit_ki_zaehlen(uuid) to service_role;
+
+-- 4) Premium (Foto vom Essen, Barcode-Scan): wer bis wann freigeschaltet ist
+create table if not exists public.fit_premium (
+  user_id   uuid        primary key references auth.users(id) on delete cascade,
+  bis       timestamptz not null,
+  quelle    text        not null default 'admin',
+  geaendert timestamptz not null default now()
+);
+alter table public.fit_premium enable row level security;
+drop policy if exists fit_premium_lesen on public.fit_premium;
+create policy fit_premium_lesen on public.fit_premium for select to authenticated using (user_id = (select auth.uid()));
+revoke all on public.fit_premium from anon;
+grant select on public.fit_premium to authenticated;
+
+create or replace function public.fit_ist_premium(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.fit_premium where user_id = p_user and bis > now());
+$$;
+revoke all on function public.fit_ist_premium(uuid) from public, anon, authenticated;
+grant execute on function public.fit_ist_premium(uuid) to service_role;
+
+create or replace function public.fit_admin_premium_liste()
+returns table (user_id uuid, bis timestamptz, quelle text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_app_admin(), false) then raise exception 'not_app_admin'; end if;
+  return query select p.user_id, p.bis, p.quelle from public.fit_premium p;
+end $$;
+revoke all on function public.fit_admin_premium_liste() from public, anon;
+grant execute on function public.fit_admin_premium_liste() to authenticated;
+
+create or replace function public.fit_admin_set_premium(uid uuid, p_bis timestamptz)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_app_admin(), false) then raise exception 'not_app_admin'; end if;
+  if p_bis is null then
+    delete from public.fit_premium where user_id = uid;
+  else
+    insert into public.fit_premium (user_id, bis, quelle) values (uid, p_bis, 'admin')
+    on conflict (user_id) do update set bis = excluded.bis, quelle = 'admin', geaendert = now();
+  end if;
+end $$;
+revoke all on function public.fit_admin_set_premium(uuid, timestamptz) from public, anon;
+grant execute on function public.fit_admin_set_premium(uuid, timestamptz) to authenticated;
