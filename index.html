@@ -1304,7 +1304,24 @@ function renderStore(){
 }
 
 /* ===== Gewicht ===== */
+function renderWeightEmpty(){
+  $('#demoNote').hidden=true;
+  const g=state.goal;
+  $('#hero').innerHTML=`
+    <div class="hero-top"><div><div class="eyebrow">Willkommen</div><p class="motto" style="font-size:2rem">Los geht’s! Trag dein aktuelles Gewicht ein.</p>
+      <div class="sub">Ab der ersten Messung siehst du hier deinen Fortschritt, dein Tempo und dein Wochenziel.</div></div></div>
+    ${g?`<div class="trk"><div class="trk-labels"><span>${ic('target')}Dein Ziel <b class="num">${fmt1(g.goalWeight)} kg</b>${g.goalDate?' bis '+fmtDate(g.goalDate):''}</span></div></div>`:''}
+    <div><button class="btn sun" type="button" data-go-entry>${ic('scale')}Erste Messung eintragen</button></div>`;
+  $('#weekly').innerHTML=`<h2>${ic('target')}Wochenziel</h2><p class="lead">${g&&g.goalDate?'Nach deiner ersten Messung rechnet die Waage hier aus, wie viel du pro Woche abnehmen musst.':'Leg ein Zielgewicht und ein Zieldatum fest. Nach deiner ersten Messung rechnet die Waage hier aus, wie viel du pro Woche abnehmen musst.'}</p>${g&&g.goalDate?'':`<button class="btn ghost" type="button" data-go-goal>${ic('flag')}Ziel festlegen</button>`}`;
+  $('#cw').innerHTML=`<div class="empty">${ic('trend')} Hier entsteht dein Gewichtsverlauf, sobald du deine erste Messung eingetragen hast.</div>`;
+  $('#cc').innerHTML=`<div class="empty">${ic('muscle')} Trag bei einer Messung Fett, Wasser und Muskeln ein, dann siehst du hier, wie sich dein Körper verändert.</div>`;
+  $('#badges').innerHTML=[{i:'scale',t:'Erster Schritt',d:'Erste Messung erfasst'},{i:'calendar',t:'Eine Woche dabei',d:'7 Tage am Ball'},{i:'dumbbell',t:'Erstes Kilo',d:'1 kg Richtung Ziel'},{i:'rocket',t:'Fünf Kilo',d:'5 kg Richtung Ziel'},{i:'run',t:'Halbzeit',d:'Die Hälfte des Wegs'},{i:'medal',t:'Zehner-Serie',d:'10 Messungen erfasst'},{i:'trophy',t:'Ziel erreicht',d:'Zielgewicht geschafft'}].map(b=>badgeHtml({...b,ok:false})).join('');
+  $('#history').innerHTML=`<li class="empty">${ic('list')} Noch keine Messungen.</li>`;
+  syncGoalForm();updateEntryHint();
+}
+document.addEventListener('click',ev=>{if(ev.target.closest('[data-go-entry]')){$('#entryCard').scrollIntoView({behavior:'smooth',block:'start'});$('#fWeight').focus({preventScroll:true});}});
 function renderWeightTab(){
+  if(!state.entries.length)return renderWeightEmpty();
   const v=view(),s=stats(v.entries,v.goal);
   $('#demoNote').hidden=v.real;
   renderHero(v,s);renderWeekly(v,s);renderCharts(v);renderBadges(v,s);renderHistory(v,s);syncGoalForm();updateEntryHint();
@@ -1978,7 +1995,7 @@ function renderEnergy(){
       ${needDef?`<div class="hs"><div class="k">${ic('target')}Fürs Wochenziel</div><div class="v">${fmt0(needDef)}<small>kcal Defizit</small></div></div>`:''}
     </div>
     ${E.target<E.bmr?`<p class="wk-msg push" style="color:var(--ink)">${ic('alert')}Dein Ziel liegt unter dem Grundumsatz. Auf Dauer ist das nicht empfehlenswert, nimm lieber ein kleineres Defizit oder mehr Bewegung.</p>`:''}`
-    :`<div><div class="eyebrow">Grundumsatz</div><p class="motto">Trag Alter und Größe ein, dann rechnet die Waage deinen Grundumsatz und dein Kalorienziel aus.</p></div>`;
+    :`<div><div class="eyebrow">Grundumsatz</div><p class="motto">Trag Alter, Größe und dein Gewicht ein, dann rechnet die Waage deinen Grundumsatz und dein Kalorienziel aus.</p></div>`;
   // Formular nur synchronisieren, wenn gerade nicht getippt wird
   if(!setDirty&&!document.activeElement?.closest?.('#tab-grundumsatz .card')){
     $('#sAge').value=st.age??'';$('#sHeight').value=st.height??'';
