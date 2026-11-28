@@ -356,6 +356,17 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
 .adm th,.adm td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .adm th{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .adm td.n,.adm th.n{text-align:right}
+.urow{display:flex;flex-direction:column;gap:8px;padding:12px 2px;border-top:1px solid var(--line)}
+.urow:first-child{border-top:0}
+.urow b{overflow-wrap:anywhere}
+.urow .meta{color:var(--muted);font-size:.86rem}
+.urow .acts{display:flex;flex-wrap:wrap;gap:6px}
+.urow .acts .btn{min-height:40px;font-size:.92rem;padding:0 12px}
+.badge-s{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font:700 .74rem var(--font-body);vertical-align:2px}
+.badge-s.red{background:var(--danger);color:#fff}
+.badge-s.green{background:var(--go-soft);color:var(--go)}
+.badge-s.sun{background:var(--sun-soft);color:var(--sun-ink)}
+.confirm{padding:10px 12px;border-radius:12px;background:var(--sun-soft);display:flex;flex-direction:column;gap:8px}
 /* Grundumsatz */
 .eq{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 14px}
 .eq .p{display:flex;flex-direction:column}
@@ -643,10 +654,13 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
       <button type="button" class="btn ghost danger" id="kWipe"><span data-ic="trash"></span>Alle Fit-Daten löschen</button>
     </section>
     <section class="card" id="kAdmin" hidden>
-      <h2><span data-ic="medal"></span>Admin: Nutzer der Fit-Waage</h2>
-      <p class="lead">Alle Zugänge, die die Fit-Waage nutzen. Gesundheitsdaten sind hier nicht zu sehen, nur die Anzahl der Einträge.</p>
-      <div class="scroll"><table class="adm"><thead><tr><th>E-Mail</th><th>Registriert</th><th>Zuletzt aktiv</th><th class="n">Messungen</th><th class="n">Essen</th><th class="n">Training</th></tr></thead><tbody id="kAdmRows"></tbody></table></div>
+      <h2><span data-ic="medal"></span>Admin: Benutzerverwaltung</h2>
+      <p class="lead">Alle Zugänge von Fit-Waage und Familienplaner. Sperren, Passwort-Mail und Löschen gelten für beide Apps, weil sie dieselben Zugänge nutzen. Gesundheitsdaten siehst du hier nicht, nur die Anzahl der Einträge.</p>
+      <div class="fields"><div class="field"><label for="kAdmQ">Suchen</label><input class="txt" id="kAdmQ" placeholder="E-Mail" autocomplete="off"></div>
+        <div class="field"><span class="flabel">Zeigen</span><div class="seg" id="kAdmFilter"><button type="button" data-af="fit" aria-pressed="true">Fit-Waage</button><button type="button" data-af="alle" aria-pressed="false">Alle</button></div></div></div>
+      <ul class="hist" id="kAdmRows"></ul>
       <p class="note" id="kAdmNote"></p>
+      <button type="button" class="btn ghost" id="kAdmReload"><span data-ic="trend"></span>Liste neu laden</button>
     </section>
   </div>
 </div>
@@ -1035,6 +1049,7 @@ $('#authForm').addEventListener('submit',async ev=>{
     }else if(m==='signup'){
       const {data,error}=await sb.auth.signUp({email:mail,password:pw,options:{emailRedirectTo:back}});
       if(error)showErr('#authErr',/registered|exists/i.test(error.message)?'Mit dieser E-Mail gibt es schon einen Zugang. Bitte anmelden.':/signups? not allowed|disabled/i.test(error.message)?'Registrieren ist gerade ausgeschaltet.':'Registrieren hat nicht geklappt: '+error.message);
+      else if(data&&data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){setAuthMode('login');$('#aMail').value=mail;showErr('#authErr','Mit '+mail+' gibt es schon einen Zugang, zum Beispiel aus dem Familienplaner. Melde dich mit demselben Passwort an. Weißt du es nicht mehr, tippe auf „Passwort vergessen?“.');}
       else if(data&&data.session)startCloud(data.session.user);
       else authInfo('Fast geschafft: Wir haben dir eine E-Mail an '+mail+' geschickt. Tippe auf den Link darin, dann geht es hier weiter.');
     }else if(m==='reset'){
@@ -1060,15 +1075,56 @@ function renderKonto(){
   $('#kAdmin').hidden=!(cloud&&isAdmin);
   if(cloud&&isAdmin&&!adminLoaded){adminLoaded=true;loadAdmin();}
 }
+let admUsers=[],admFit={},admFilter='fit',admConfirm=null,admBusy=false;
 async function loadAdmin(){
   $('#kAdmNote').textContent='Lade …';
   try{
-    const {data,error}=await sb.rpc('fit_admin_nutzer');if(error)throw error;
-    const d=v=>v?new Date(v).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'}):'–';
-    $('#kAdmRows').innerHTML=(data||[]).map(u=>`<tr><td>${esc(u.email)}</td><td>${d(u.registriert)}</td><td>${d(u.zuletzt_aktiv)}</td><td class="n">${+u.messungen||0}</td><td class="n">${+u.mahlzeiten||0}</td><td class="n">${+u.einheiten||0}</td></tr>`).join('');
-    $('#kAdmNote').textContent=`${(data||[]).length} Zugänge nutzen die Fit-Waage.`;
-  }catch(e){adminLoaded=false;$('#kAdmNote').textContent='Die Liste konnte nicht geladen werden.';}
+    const [u,f]=await Promise.all([sb.rpc('admin_users'),sb.rpc('fit_admin_nutzer')]);
+    if(u.error)throw u.error;
+    admUsers=u.data||[];admFit={};
+    ((f&&f.data)||[]).forEach(x=>{admFit[String(x.email||'').toLowerCase()]=x;});
+    renderAdmin();
+  }catch(e){adminLoaded=false;$('#kAdmNote').textContent=/not_app_admin/.test((e&&e.message)||'')?'Dieser Zugang hat keine Admin-Rechte.':'Die Liste konnte nicht geladen werden.';}
 }
+function renderAdmin(){
+  const d=(v,t)=>v?new Date(v).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+(t?' '+new Date(v).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):''):'–';
+  const q=$('#kAdmQ').value.trim().toLowerCase();
+  $('#kAdmFilter').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.af===admFilter)));
+  const list=admUsers.filter(u=>(!q||String(u.email||'').toLowerCase().includes(q))&&(admFilter==='alle'||admFit[String(u.email||'').toLowerCase()]))
+    .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  $('#kAdmRows').innerHTML=list.map(u=>{
+    const fit=admFit[String(u.email||'').toLowerCase()],id=esc(u.id);
+    const badges=(u.ich?'<span class="badge-s green">du</span>':'')+(u.gesperrt?'<span class="badge-s red">gesperrt</span>':'')+(fit?'<span class="badge-s green">Fit-Waage</span>':'')+(u.email_confirmed_at?'':'<span class="badge-s sun">E-Mail unbestätigt</span>');
+    const meta=`registriert ${d(u.created_at)} · zuletzt angemeldet ${d(u.last_sign_in_at,true)}`+(u.familie?` · Familie ${esc(u.familie)}`:'')
+      +(fit?` · ${+fit.messungen||0} Messungen, ${+fit.mahlzeiten||0} Essen, ${+fit.einheiten||0} Trainings · zuletzt aktiv ${d(fit.zuletzt_aktiv)}`:'');
+    let acts;
+    if(u.ich)acts='<span class="meta">Das ist dein eigener Zugang.</span>';
+    else if(admConfirm&&admConfirm.id===u.id)acts=`<div class="confirm"><span>${admConfirm.kind==='del'?`<b>${esc(u.email)} endgültig löschen?</b> Der Zugang verschwindet aus beiden Apps, die Fit-Daten dieses Zugangs werden mitgelöscht.`:`<b>${esc(u.email)} sperren?</b> Anmelden geht dann in beiden Apps nicht mehr, angemeldete Geräte fliegen raus. Entsperren geht jederzeit.`}</span>
+      <div class="acts"><button type="button" class="btn danger" data-adm="${admConfirm.kind==='del'?'del-ok':'ban-ok'}" data-uid="${id}" ${admBusy?'disabled':''}>${admConfirm.kind==='del'?'Endgültig löschen':'Sperren'}</button><button type="button" class="btn ghost" data-adm="cancel">Abbrechen</button></div></div>`;
+    else acts=`<div class="acts"><button type="button" class="btn ghost" data-adm="pw" data-uid="${id}" ${admBusy?'disabled':''}>${ic('edit')}Passwort-Mail senden</button>`
+      +(u.gesperrt?`<button type="button" class="btn ghost" data-adm="unban" data-uid="${id}" ${admBusy?'disabled':''}>${ic('check')}Entsperren</button>`:`<button type="button" class="btn ghost" data-adm="ban" data-uid="${id}">${ic('alert')}Sperren</button>`)
+      +`<button type="button" class="btn ghost danger" data-adm="del" data-uid="${id}">${ic('trash')}Löschen</button></div>`;
+    return `<li class="urow"><b>${esc(u.email)}${badges}</b><span class="meta">${meta}</span>${acts}</li>`;
+  }).join('')||'<li class="empty">Keine passenden Zugänge.</li>';
+  const fitN=admUsers.filter(u=>admFit[String(u.email||'').toLowerCase()]).length;
+  $('#kAdmNote').textContent=`${admUsers.length} Zugänge insgesamt, davon ${fitN} mit Fit-Waage-Daten.`;
+}
+$('#kAdmQ').addEventListener('input',renderAdmin);
+$('#kAdmFilter').addEventListener('click',e=>{const b=e.target.closest('[data-af]');if(b){admFilter=b.dataset.af;renderAdmin();}});
+$('#kAdmReload').addEventListener('click',()=>{admConfirm=null;loadAdmin();});
+$('#kAdmRows').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-adm]');if(!b||admBusy)return;
+  const k=b.dataset.adm,u=admUsers.find(x=>x.id===b.dataset.uid);
+  if(k==='cancel'){admConfirm=null;return renderAdmin();}
+  if(!u)return;
+  if(k==='ban'||k==='del'){admConfirm={id:u.id,kind:k};return renderAdmin();}
+  const run=async(fn,ok)=>{admBusy=true;renderAdmin();try{await fn();toast(ok);admConfirm=null;await loadAdmin();}catch(x){const m=(x&&x.message)||'';toast(/not_self/.test(m)?'Das geht nicht mit deinem eigenen Zugang.':/not_app_admin/.test(m)?'Dieser Zugang hat keine Admin-Rechte.':'Das hat nicht geklappt: '+m,true);}admBusy=false;renderAdmin();};
+  const rpc=async(fn,args)=>{const r=await sb.rpc(fn,args);if(r.error)throw r.error;};
+  if(k==='pw')run(async()=>{const {error}=await sb.auth.resetPasswordForEmail(u.email,{redirectTo:location.origin+location.pathname});if(error)throw error;},'Mail zum neuen Passwort an '+u.email+' geschickt.');
+  if(k==='unban')run(()=>rpc('admin_ban_user',{uid:u.id,sperren:false}),u.email+' ist entsperrt.');
+  if(k==='ban-ok')run(()=>rpc('admin_ban_user',{uid:u.id,sperren:true}),u.email+' ist gesperrt.');
+  if(k==='del-ok')run(()=>rpc('admin_delete_user',{uid:u.id}),u.email+' wurde gelöscht.');
+});
 $('#kOut').addEventListener('click',async()=>{try{await sb.auth.signOut();}catch(e){}me=null;isAdmin=false;adminLoaded=false;sampleFn=null;state.mode='loading';resetState();showAuth('login');});
 $('#kLogin').addEventListener('click',()=>{lsSet(MKEY,null);showAuth('signup');});
 $('#kPw').addEventListener('click',async()=>{
