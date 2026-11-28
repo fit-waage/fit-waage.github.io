@@ -1,0 +1,17 @@
+{
+  "name": "Fit-Waage",
+  "short_name": "Fit-Waage",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F1F7F3",
+  "theme_color": "#0D875B",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Essen eintragen", "short_name": "Essen", "url": "./#essen", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Training eintragen", "short_name": "Bewegung", "url": "./#bewegung", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+  ]
+}
