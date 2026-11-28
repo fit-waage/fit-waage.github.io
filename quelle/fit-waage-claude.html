@@ -575,7 +575,7 @@ details.more summary{cursor:pointer;font-weight:700;color:var(--muted);font-size
         <div class="slider"><div class="top2"><label class="flabel" for="sMove">Bewegungsziel pro Woche</label><b id="sMoveV"></b></div>
           <input type="range" id="sMove" min="60" max="420" step="15"><small>Empfehlung der WHO: mindestens 150 Minuten mäßige Bewegung pro Woche.</small></div>
         <div class="field"><label for="sLikes">Vorlieben und Alltag (für die Tipps)</label>
-          <textarea class="txt" id="sLikes" rows="3" placeholder="z. B. isst gern Paprika, Pausen im Auto"></textarea></div>
+          <textarea class="txt" id="sLikes" rows="3" placeholder="z. B. vegetarisch, keine Laktose, mittags wenig Zeit, mag es unkompliziert"></textarea></div>
         <p class="note" id="setNote">Änderungen werden automatisch gespeichert.</p>
       </section>
     </div>
@@ -806,7 +806,7 @@ const cleanSport=x=>x&&typeof x.k==='string'&&typeof x.l==='string'?{k:x.k.slice
 
 /* ---------- Einstellungen ---------- */
 const DEF_SET={sex:'m',age:null,height:null,weightAuto:true,weight:null,formula:'mifflin',ffm:null,customBmr:null,pal:1.5,deficit:500,proteinPerKg:1.5,moveGoal:150,likes:''};
-const PALS=[[1.2,'Fast nur Sitzen oder Liegen'],[1.4,'Bürojob, wenig Bewegung im Alltag'],[1.5,'Gemischt: Büro und viel unterwegs, z. B. Bauleitung'],[1.6,'Viel Stehen und Gehen, z. B. Baustelle, Handwerk, Verkauf'],[1.8,'Körperlich anstrengende Arbeit'],[2.0,'Sehr harte körperliche Arbeit']];
+const PALS=[[1.2,'Kaum Bewegung, z. B. viel Sitzen oder Liegen, wenig Wege'],[1.4,'Überwiegend sitzend, z. B. Büro, IT, Verwaltung, Studium'],[1.5,'Sitzen und Gehen gemischt, z. B. Lehrkraft, Außendienst, Praxis'],[1.6,'Viel Stehen und Gehen, z. B. Pflege, Verkauf, Gastronomie, Kita'],[1.8,'Körperlich anstrengend, z. B. Handwerk, Lager, Landwirtschaft'],[2.0,'Sehr hart, z. B. Bau, Waldarbeit, Leistungssport']];
 
 /* ---------- Zustand ---------- */
 const state={entries:[],goal:null,settings:null,sports:[],meals:[],acts:[],analysis:{},mode:'loading'};
@@ -1493,7 +1493,7 @@ $('#aiBtn').addEventListener('click',async()=>{
   aiBusy=true;aiErr='';render();
   const acts=state.acts.filter(a=>a.date===date).map(a=>`${actOf(a.type,a).l} ${a.minutes} min (${a.intensity}, ca. ${fmt0(a.kcal)} kcal)`).join('; ')||'keine';
   const g=state.goal;
-  const prompt=`Du bist ein freundlicher, motivierender Ernährungscoach. Bewerte den Ess-Tag eines Mannes, der abnehmen und dabei Muskeln erhalten will. Sprich ihn mit "du" an, kurz und konkret, keine medizinischen Diagnosen.
+  const prompt=`Du bist ein freundlicher, motivierender Ernährungscoach. Bewerte den Ess-Tag einer Person, die ${state.goal&&isNum(E.w)&&state.goal.goalWeight>E.w?'zunehmen':'abnehmen'} und dabei Muskeln erhalten will. Sprich sie mit "du" an, kurz und konkret, keine medizinischen Diagnosen.
 
 Person: ${E.st.sex==='f'?'Frau':'Mann'}, ${E.st.age||'?'} Jahre, ${E.st.height||'?'} cm, ${isNum(E.w)?fmt1(E.w):'?'} kg${g?`, Ziel ${fmt1(g.goalWeight)} kg${g.goalDate?' bis '+fmtDate(g.goalDate):''}`:''}.
 Vorlieben und Alltag: ${(E.st.likes||'keine Angaben').slice(0,400)}
