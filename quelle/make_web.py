@@ -72,7 +72,6 @@ rep('<body>\n<div class="wrap">', '''<body>
     <button class="btn ghost" type="button" id="authForgot">Passwort vergessen?</button>
     <button class="btn ghost" type="button" id="authBack">Zurück zum Anmelden</button>
     <div class="auth-foot" id="authFoot">
-      <p class="note">Du hast schon einen Zugang zum Familienplaner? Dann meldest du dich hier mit denselben Daten an.</p>
       <button class="btn ghost" type="button" id="authLocal">Ohne Konto ausprobieren</button>
       <p class="note">Ohne Konto bleiben die Daten nur in diesem Browser. Du kannst sie später in ein Konto übernehmen.</p>
     </div>
@@ -275,7 +274,7 @@ $('#authForm').addEventListener('submit',async ev=>{
     }else if(m==='signup'){
       const {data,error}=await sb.auth.signUp({email:mail,password:pw,options:{emailRedirectTo:back}});
       if(error)showErr('#authErr',/registered|exists/i.test(error.message)?'Mit dieser E-Mail gibt es schon einen Zugang. Bitte anmelden.':/signups? not allowed|disabled/i.test(error.message)?'Registrieren ist gerade ausgeschaltet.':'Registrieren hat nicht geklappt: '+error.message);
-      else if(data&&data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){setAuthMode('login');$('#aMail').value=mail;showErr('#authErr','Mit '+mail+' gibt es schon einen Zugang, zum Beispiel aus dem Familienplaner. Melde dich mit demselben Passwort an. Weißt du es nicht mehr, tippe auf „Passwort vergessen?“.');}
+      else if(data&&data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){setAuthMode('login');$('#aMail').value=mail;showErr('#authErr','Mit '+mail+' gibt es schon einen Zugang. Melde dich mit deinem Passwort an. Weißt du es nicht mehr, tippe auf „Passwort vergessen?“.');}
       else if(data&&data.session)startCloud(data.session.user);
       else authInfo('Fast geschafft: Wir haben dir eine E-Mail an '+mail+' geschickt. Tippe auf den Link darin, dann geht es hier weiter.');
     }else if(m==='reset'){
