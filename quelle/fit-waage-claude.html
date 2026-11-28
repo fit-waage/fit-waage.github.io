@@ -187,6 +187,7 @@ textarea.txt{height:auto;min-height:84px;padding:10px 12px;font-weight:500;line-
 /* Charts */
 .chart{width:100%;min-width:0}
 .chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.legend#cwLegend{min-height:48px;align-content:flex-start}
 .chart-head .seg button{min-height:40px;padding:0 12px;font-size:.9rem}
 .raw-line{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:3 4;opacity:.8}
 .raw-dot{fill:var(--surface);stroke:var(--muted);stroke-width:1.5}
@@ -1023,7 +1024,7 @@ function renderHero(v,s){
     <div class="hero-top">
       <div><div class="eyebrow">Aktuelles Gewicht${v.real?'':' · Beispiel'}</div>
         <div class="big">${fmt1(s.cur)}<span class="unit">kg</span></div>
-        <div class="sub">gemessen am ${fmtDate(s.last.date)}${trendMode!=='echt'&&v.entries.length>1?` · Trend ${fmt1(trendOf(v.entries).pop().v)} kg`:''}</div></div>
+        <div class="sub">gemessen am ${fmtDate(s.last.date)}${v.entries.length>1?` · Trend ${fmt1(trendOf(v.entries).pop().v)} kg`:''}</div></div>
       ${status}
     </div>
     <p class="motto">${motto(s,!!g)}</p>
@@ -1171,11 +1172,11 @@ function renderTrendUI(v){
   L.push('<span style="color:var(--sun)"><i class="sw dash"></i><b style="color:var(--muted)">Zielgewicht</b></span>');
   $('#cwLegend').innerHTML=L.join('');
   const es=v.entries,tr=trendOf(es);
-  if(trendMode==='echt'||tr.length<2){$('#trendNote').textContent='';return;}
+  if(tr.length<2){$('#trendNote').textContent='';return;}
   const T=tr[tr.length-1].v,last=es[es.length-1].weight,diff=last-T;
   $('#trendNote').textContent=`Der Trend glättet Schwankungen durch Wasser, Salz oder Essen am Vortag. Aktuell ${fmt1(T)} kg, deine letzte Messung liegt ${Math.abs(diff)<0.15?'genau auf dem Trend':fmt1(Math.abs(diff))+' kg '+(diff>0?'darüber':'darunter')}.`;
 }
-$('#trendSeg').addEventListener('click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;trendMode=b.dataset.tm;try{localStorage.setItem('fit-waage-trend',trendMode);}catch(x){}render();});
+$('#trendSeg').addEventListener('click',e=>{const b=e.target.closest('[data-tm]');if(!b||b.dataset.tm===trendMode)return;trendMode=b.dataset.tm;try{localStorage.setItem('fit-waage-trend',trendMode);}catch(x){}const y=window.scrollY;renderCharts(view());window.scrollTo(0,y);});
 function renderCharts(v){
   $('#trendSeg').hidden=false;renderTrendUI(v);
   const cw=$('#cw'),cc=$('#cc');
