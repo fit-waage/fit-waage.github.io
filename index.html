@@ -664,8 +664,8 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
           <input type="range" id="sPal" min="1.2" max="2.2" step="0.05"><small id="sPalTxt"></small></div>
         <div class="slider"><div class="top2"><label class="flabel" for="sDef">Kaloriendefizit pro Tag</label><b id="sDefV"></b></div>
           <input type="range" id="sDef" min="0" max="1000" step="50"><small id="sDefTxt"></small></div>
-        <div class="slider"><div class="top2"><label class="flabel" for="sProt">Eiweiß pro kg</label><b id="sProtV"></b></div>
-          <input type="range" id="sProt" min="1" max="2.2" step="0.1"><small id="sProtTxt"></small></div>
+        <div class="slider"><div class="top2"><label class="flabel" for="sProt">Eiweiß pro Tag</label><b id="sProtV"></b></div>
+          <input type="range" id="sProt" min="1" max="2.2" step="0.1"><small id="sProtTxt" style="display:flex;flex-direction:column;gap:4px"></small></div>
         <div class="slider"><div class="top2"><label class="flabel" for="sMove">Bewegungsziel pro Woche</label><b id="sMoveV"></b></div>
           <input type="range" id="sMove" min="60" max="420" step="15"><small>Empfehlung der WHO: mindestens 150 Minuten mäßige Bewegung pro Woche.</small></div>
         <div class="field"><label for="sLikes">Vorlieben und Alltag (für die Tipps)</label>
@@ -2237,8 +2237,11 @@ function renderEnergy(){
   $('#sPalV').textContent=pal.toLocaleString('de-DE',{minimumFractionDigits:2});$('#sPalTxt').textContent=palLabel(pal);
   $('#sDefV').textContent=fmt0(def)+' kcal';
   $('#sDefTxt').textContent=`≈ ${fmt1(def*7/7700)} kg pro Woche`+(needDef?`. Für dein Wochenziel brauchst du etwa ${fmt0(needDef)} kcal.`:'.');
-  $('#sProtV').textContent=pk.toLocaleString('de-DE',{minimumFractionDigits:1})+' g';
-  $('#sProtTxt').textContent=isNum(E.ref)?`= ${fmt0(pk*E.ref)} g Eiweiß pro Tag, bezogen auf ${g&&g.goalWeight<E.w?'dein Zielgewicht':'dein Gewicht'} von ${fmt1(E.ref)} kg. Beim Abnehmen helfen 1,2 bis 2 g pro kg, die Muskeln zu halten.`:'';
+  $('#sProtV').textContent=pk.toLocaleString('de-DE',{minimumFractionDigits:1})+' g pro kg';
+  const pkTxt=pk.toLocaleString('de-DE',{minimumFractionDigits:1});
+  $('#sProtTxt').innerHTML=isNum(E.ref)?`<span><b style="color:var(--ink)">Dein Ziel: ${fmt0(pk*E.ref)} g Eiweiß am Tag.</b> Gerechnet: ${pkTxt} g für jedes Kilo ${g&&g.goalWeight<E.w?'deines Zielgewichts':'deines Gewichts'} (${fmt1(E.ref)} kg).</span>
+    <span>Warum? Eiweiß macht lange satt und sorgt dafür, dass du beim Abnehmen Fett verlierst und nicht Muskeln. Empfohlen sind 1,2 bis 2 g pro Kilo, wer Sport macht, eher mehr.</span>
+    <span>Zum Vergleich: 100 g Hähnchenbrust haben etwa 23 g Eiweiß, ein Becher Skyr (150 g) etwa 16 g, ein Ei etwa 7 g.</span>`:'Trag dein Gewicht ein, dann rechnet die Waage dein Eiweiß-Ziel aus.';
   $('#sMoveV').textContent=fmt0(mv)+' min';
 }
 function readSettings(){
