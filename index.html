@@ -346,6 +346,12 @@ details.more summary{cursor:pointer;font-weight:700;color:var(--muted);font-size
 .seg.two{display:grid;grid-template-columns:1fr 1fr}
 .seg.two button{justify-content:center}
 .ok{margin:0;padding:10px 12px;border-radius:12px;background:var(--go-soft);font-weight:600}
+.pwbox{position:relative}
+.pwbox .txt{padding-right:52px}
+.eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.eye:hover,.eye[aria-pressed="true"]{color:var(--go)}
+.eye:focus-visible{outline:3px solid var(--sun);outline-offset:-2px}
+.eye .ic{width:24px;height:24px}
 .auth-foot{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
 button.chip{cursor:pointer;font-family:var(--font-body);max-width:100%}
 button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -406,8 +412,8 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
     <h2 id="authTitle" hidden></h2>
     <p class="lead" id="authLead"></p>
     <div class="field" id="aMailBox"><label for="aMail">E-Mail</label><input class="txt" id="aMail" type="email" inputmode="email" autocomplete="username"></div>
-    <div class="field" id="aPwBox"><label for="aPw" id="aPwLbl">Passwort</label><input class="txt" id="aPw" type="password" autocomplete="current-password"></div>
-    <div class="field" id="aPw2Box"><label for="aPw2">Passwort wiederholen</label><input class="txt" id="aPw2" type="password" autocomplete="new-password"></div>
+    <div class="field" id="aPwBox"><label for="aPw" id="aPwLbl">Passwort</label><div class="pwbox"><input class="txt" id="aPw" type="password" autocomplete="current-password"><button type="button" class="eye" data-eye="aPw" aria-label="Passwort anzeigen" aria-pressed="false"></button></div></div>
+    <div class="field" id="aPw2Box"><label for="aPw2">Passwort wiederholen</label><div class="pwbox"><input class="txt" id="aPw2" type="password" autocomplete="new-password"><button type="button" class="eye" data-eye="aPw2" aria-label="Passwort anzeigen" aria-pressed="false"></button></div></div>
     <p class="err" id="authErr" role="alert" hidden></p>
     <p class="ok" id="authInfo" role="status" hidden></p>
     <button class="btn" type="submit" id="authBtn">Anmelden</button>
@@ -720,6 +726,8 @@ const ICON={
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   moon:'<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
   trampolin:'<path d="M3 15.5c0 1.4 4 2.5 9 2.5s9-1.1 9-2.5S17 13 12 13s-9 1.1-9 2.5z"/><path d="M5.5 17.5l-1 3.5M18.5 17.5l1 3.5"/><circle cx="12" cy="3.8" r="1.6"/><path d="M12 6.2v3.6M9 7.8l3 1.4 3-1.4M10.2 11.6l1.8-1.8 1.8 1.8"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="M3 3l18 18M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3 3.6M6.6 7.4C4 9.1 2.5 12 2.5 12S6 18 12 18c1.6 0 3-.4 4.2-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   coffee:'<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M11.5 3v3"/>'
 };
 const ic=(n,c)=>`<svg class="ic ${c||''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]||''}</svg>`;
@@ -1008,8 +1016,11 @@ async function setupAI(){
 
 /* ---------- Anmeldebildschirm ---------- */
 let amode='login';
+function setEye(b,show){const inp=$('#'+b.dataset.eye);inp.type=show?'text':'password';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');b.innerHTML=ic(show?'eyeoff':'eye');}
+document.querySelectorAll('[data-eye]').forEach(b=>{setEye(b,false);b.addEventListener('click',()=>{setEye(b,b.getAttribute('aria-pressed')!=='true');$('#'+b.dataset.eye).focus();});});
 function setAuthMode(m){
   amode=m;showErr('#authErr','');$('#authInfo').hidden=true;
+  document.querySelectorAll('[data-eye]').forEach(b=>setEye(b,false));
   const tabsMode=m==='login'||m==='signup';
   $('#authSeg').hidden=!tabsMode;
   $('#authSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.am===m)));
@@ -1054,7 +1065,7 @@ $('#authForm').addEventListener('submit',async ev=>{
       else authInfo('Fast geschafft: Wir haben dir eine E-Mail an '+mail+' geschickt. Tippe auf den Link darin, dann geht es hier weiter.');
     }else if(m==='reset'){
       const {error}=await sb.auth.resetPasswordForEmail(mail,{redirectTo:back});
-      if(error)showErr('#authErr','Das hat nicht geklappt. Bitte später noch einmal versuchen.');
+      if(error)showErr('#authErr',/after \d+ seconds|security purposes/i.test(error.message)?'Aus Sicherheitsgründen geht das nur einmal pro Minute. Bitte kurz warten und noch einmal tippen.':/rate limit/i.test(error.message)?'Es wurden gerade zu viele Mails verschickt. Bitte in einer Stunde noch einmal versuchen.':/sending|smtp|mail/i.test(error.message)?'Die Mail konnte nicht verschickt werden (Mailversand gestört). Fehler: '+error.message:'Das hat nicht geklappt: '+error.message);
       else authInfo('Wenn es zu '+mail+' einen Zugang gibt, kommt gleich eine E-Mail mit einem Link zum neuen Passwort.');
     }else if(m==='newpw'){
       const {data,error}=await sb.auth.updateUser({password:pw});
