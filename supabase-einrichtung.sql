@@ -110,3 +110,54 @@ begin
 end $$;
 revoke all on function public.fit_admin_set_premium(uuid, timestamptz) from public, anon;
 grant execute on function public.fit_admin_set_premium(uuid, timestamptz) to authenticated;
+
+-- 5) Verbesserungsvorschläge von Nutzern, Admin sieht alle
+create table if not exists public.fit_feedback (
+  id       uuid        primary key default gen_random_uuid(),
+  user_id  uuid        not null default auth.uid() references auth.users(id) on delete cascade,
+  art      text        not null check (art in ('idee','fehler','lob')),
+  bereich  text        check (char_length(bereich) <= 40),
+  text     text        not null check (char_length(text) between 3 and 2000),
+  status   text        not null default 'neu' check (status in ('neu','geplant','erledigt','abgelehnt')),
+  antwort  text        check (char_length(antwort) <= 1000),
+  erstellt timestamptz not null default now()
+);
+alter table public.fit_feedback enable row level security;
+drop policy if exists fit_feedback_lesen on public.fit_feedback;
+drop policy if exists fit_feedback_senden on public.fit_feedback;
+create policy fit_feedback_lesen on public.fit_feedback for select to authenticated using (user_id = (select auth.uid()));
+create policy fit_feedback_senden on public.fit_feedback for insert to authenticated with check (
+  user_id = (select auth.uid()) and status = 'neu' and antwort is null
+  and (select count(*) from public.fit_feedback f where f.user_id = (select auth.uid()) and f.erstellt > now() - interval '1 day') < 20
+);
+revoke all on public.fit_feedback from anon;
+grant select, insert on public.fit_feedback to authenticated;
+
+create or replace function public.fit_admin_feedback()
+returns table (id uuid, email text, art text, bereich text, text text, status text, antwort text, erstellt timestamptz)
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if not coalesce(public.is_app_admin(), false) then raise exception 'not_app_admin'; end if;
+  return query select f.id, u.email::text, f.art, f.bereich, f.text, f.status, f.antwort, f.erstellt
+    from public.fit_feedback f left join auth.users u on u.id = f.user_id order by f.erstellt desc limit 500;
+end $$;
+revoke all on function public.fit_admin_feedback() from public, anon;
+grant execute on function public.fit_admin_feedback() to authenticated;
+
+create or replace function public.fit_admin_feedback_setzen(p_id uuid, p_status text, p_antwort text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_app_admin(), false) then raise exception 'not_app_admin'; end if;
+  update public.fit_feedback set status = p_status, antwort = nullif(trim(p_antwort), '') where id = p_id;
+end $$;
+revoke all on function public.fit_admin_feedback_setzen(uuid, text, text) from public, anon;
+grant execute on function public.fit_admin_feedback_setzen(uuid, text, text) to authenticated;
+
+create or replace function public.fit_admin_feedback_loeschen(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_app_admin(), false) then raise exception 'not_app_admin'; end if;
+  delete from public.fit_feedback where id = p_id;
+end $$;
+revoke all on function public.fit_admin_feedback_loeschen(uuid) from public, anon;
+grant execute on function public.fit_admin_feedback_loeschen(uuid) to authenticated;

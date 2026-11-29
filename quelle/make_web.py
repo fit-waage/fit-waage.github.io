@@ -459,6 +459,7 @@ if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js');}
 boot();""")
 
 exec(open(pathlib.Path(__file__).with_name('web_premium.py'),encoding='utf-8').read())
+exec(open(pathlib.Path(__file__).with_name('web_feedback.py'),encoding='utf-8').read())
 
 # Datenbank der Claude-Version und Claude-Aufrufe (claude.use) gibt es hier nicht
 assert 'claude.use' not in s, 'claude.use übrig'
