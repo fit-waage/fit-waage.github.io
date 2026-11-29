@@ -85,7 +85,7 @@ async function onPhoto(e){
     const hint=$('#foodText').value.trim();
     const prompt='Auf dem Foto ist Essen oder ein Getränk, das jemand gleich isst oder gegessen hat. Erkenne jedes Lebensmittel und schätze Menge und Nährwerte realistisch (deutsche Portionen).'
       +(hint?' Hinweis der Person: «'+hint.slice(0,300)+'»':'')
-      +'\nAntworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Name mit geschätzter Menge), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).\nIst auf dem Foto kein Essen zu sehen, antworte mit [].';
+      +'\nAntworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Name mit geschätzter Menge, korrekte Rechtschreibung: beginnt groß, Substantive groß, z. B. \"1 Teller Spaghetti Bolognese\"), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).\nIst auf dem Foto kein Essen zu sehen, antworte mit [].';
     const r=await aiCall({prompt,tier:'default',image:{media_type:'image/jpeg',data}});
     const arr=looseJSON(String(r&&r.text||''));
     if(!Array.isArray(arr)||!arr.length){premStatus('Auf dem Foto habe ich kein Essen erkannt. Versuch es mit mehr Licht oder näher dran.',true);return;}

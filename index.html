@@ -970,7 +970,8 @@ function parseFood(text){
 const GROUP_OK=['gemuese','obst','vollkorn','weissmehl','eiweiss','milch','fisch','nuesse','huelsen','suess','getraenk_zucker','fastfood','alkohol'];
 function mkItem(o){
   const n=v=>isNum(+v)&&+v>=0?r1(+v):0;
-  return{name:String(o.name||'Eintrag').slice(0,80),kcal:Math.round(clamp(+o.kcal||0,0,5000)),protein:n(o.protein),carbs:n(o.carbs),fat:n(o.fat),fiber:n(o.fiber),sugar:n(o.sugar),
+  const nm=String(o.name||'Eintrag').trim().slice(0,80);
+  return{name:nm.charAt(0).toLocaleUpperCase('de-DE')+nm.slice(1),kcal:Math.round(clamp(+o.kcal||0,0,5000)),protein:n(o.protein),carbs:n(o.carbs),fat:n(o.fat),fiber:n(o.fiber),sugar:n(o.sugar),
     groups:Array.isArray(o.groups)?o.groups.filter(g=>GROUP_OK.includes(g)):[],src:o.src||'liste'};
 }
 const QMAX=12;
@@ -1223,7 +1224,7 @@ async function onPhoto(e){
     const hint=$('#foodText').value.trim();
     const prompt='Auf dem Foto ist Essen oder ein Getränk, das jemand gleich isst oder gegessen hat. Erkenne jedes Lebensmittel und schätze Menge und Nährwerte realistisch (deutsche Portionen).'
       +(hint?' Hinweis der Person: «'+hint.slice(0,300)+'»':'')
-      +'\nAntworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Name mit geschätzter Menge), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).\nIst auf dem Foto kein Essen zu sehen, antworte mit [].';
+      +'\nAntworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Name mit geschätzter Menge, korrekte Rechtschreibung: beginnt groß, Substantive groß, z. B. \"1 Teller Spaghetti Bolognese\"), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).\nIst auf dem Foto kein Essen zu sehen, antworte mit [].';
     const r=await aiCall({prompt,tier:'default',image:{media_type:'image/jpeg',data}});
     const arr=looseJSON(String(r&&r.text||''));
     if(!Array.isArray(arr)||!arr.length){premStatus('Auf dem Foto habe ich kein Essen erkannt. Versuch es mit mehr Licht oder näher dran.',true);return;}
@@ -1426,23 +1427,36 @@ $('#kNoPrem').addEventListener('change',e=>{noPremPreview=e.target.checked;try{l
   /* Mahlzeit aus dem Gesprochenen erkennen */
   const SLOT_W=[['frueh',/frühstück|morgens|zum kaffee am morgen/i],['mittag',/mittag/i],['abend',/abend/i],['snack',/snack|zwischendurch|nachmittags/i]];
   /* Füllwörter entfernen, Aufzählung in Kommas umwandeln (sofort, ohne Claude) */
+  /* Wortgrenzen auch für Umlaute (\b kennt kein ä/ö/ü/ß) */
+  const W=(alt,tail)=>new RegExp('(^|[\\s,.;])(?:'+alt+')(?=[\\s,.;]|$)'+(tail||''),'gi');
+  const NUM={ein:1,eine:1,einen:1,einem:1,einer:1,eins:1,zwei:2,drei:3,vier:4,'fünf':5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,'zwölf':12};
+  const cap=x=>x?x.charAt(0).toLocaleUpperCase('de-DE')+x.slice(1):x;
   function tidy(t){
-    let x=' '+t.toLowerCase()+' ';
-    x=x.replace(/\b(heute|gestern|eben|gerade|vorhin|so|also|ähm|äh|hm|ja|noch|dann|danach|außerdem|und zwar|bitte|trag(e)? (mal )?ein|eintragen)\b/g,' ')
-       .replace(/\b(zum|zu|als|beim|am|im|über den|den ganzen) (frühstück|mittag(essen)?|abend(essen|brot)?|snack|nachmittag|vormittag|morgen|tag)\b/g,' ')
-       .replace(/\b(morgens|mittags|abends|nachmittags|vormittags|zwischendurch)\b/g,' ')
-       .replace(/\b(ich|wir) (habe|hab|hatte|hatten|haben|esse|aß|trinke|trank)\b/g,' ')
-       .replace(/\b(gegessen|getrunken|gefrühstückt|genascht|verdrückt|zu mir genommen)\b/g,' ')
-       .replace(/\b(und|sowie|plus)\b(?! (milch|zucker|käse|butter|honig|marmelade|ketchup|senf|sahne|soße|sauce|dressing))/g,',')
-       .replace(/\s*[.;]\s*/g,',').replace(/\s*,\s*(,\s*)*/g,', ').replace(/\s+/g,' ').replace(/^[\s,]+|[\s,]+$/g,'');
-    return x;
+    let x=' '+t+' ';
+    x=x.replace(W('ich|wir'),'$1')
+       .replace(W('habe|hab|hatte|hatten|haben|esse|aß|trinke|trank|gab es|gab\'s|gibt es'),'$1')
+       .replace(W('heute|gestern|eben|gerade|vorhin|also|ähm|äh|öhm|hm|ja|noch|dann|danach|außerdem|und zwar|bitte|mal|so ungefähr|ungefähr|etwa|trag(?:e)? (?:mal )?ein|eintragen'),'$1')
+       .replace(W('(?:zum|zu|als|beim|am|im|über den|den ganzen) (?:frühstück|mittag(?:essen)?|abend(?:essen|brot)?|snack|nachmittag|vormittag|morgen|tag)'),'$1')
+       .replace(W('morgens|mittags|abends|nachmittags|vormittags|zwischendurch'),'$1')
+       .replace(W('gegessen|getrunken|gefrühstückt|genascht|verdrückt|zu mir genommen|gehabt'),'$1')
+       .replace(/[.;]/g,',');
+    /* „und“ trennt Lebensmittel, außer bei typischen Beilagen („Brötchen mit Käse und Butter“) */
+    x=x.replace(new RegExp('(^|[\\s,])(?:und|sowie|plus)(?=\\s)(?!\\s+(?:milch|zucker|käse|butter|honig|marmelade|ketchup|senf|sahne|soße|sauce|dressing|mayo|mayonnaise)(?=[\\s,]|$))','gi'),',');
+    return x.split(',').map(p=>p.replace(/\s+/g,' ').trim()).filter(Boolean).map(p=>{
+      /* Zahlwort am Anfang als Ziffer: „zwei Brötchen“ → „2 Brötchen“, „einen Kaffee“ → „1 Kaffee“ */
+      p=p.replace(/^(?:ein|eine|einen)\s+(halbe[snm]?)\s+/i,'$1 ');
+      const m=/^(\S+)\s+(.+)$/.exec(p);
+      if(m&&NUM[m[1].toLowerCase()]!==undefined)p=NUM[m[1].toLowerCase()]+' '+cap(m[2]);
+      else if(m&&/^(halbe[snm]?|halb)$/i.test(m[1]))p='½ '+cap(m[2]);
+      return cap(p);
+    }).join(', ');
   }
   async function refine(raw,local){
     const rbase=base;
     if(!sampleFn){say('Gestoppt. Passt alles? Dann auf „Auswerten und eintragen“ tippen.');return;}
     say('Claude macht daraus eine Liste …');
     try{
-      const r=await sampleFn.json('Jemand hat per Sprache gesagt, was gegessen oder getrunken wurde. Mach daraus eine kurze Liste NUR der Lebensmittel und Getränke mit Menge, so wie man sie in ein Ernährungstagebuch schreibt. Keine Füllwörter, keine Zeitangaben, nichts erfinden, Mengen und Zubereitung beibehalten (z. B. „2 Brötchen mit Käse“, „Kaffee mit Milch“).\nGesagt: «'+raw.slice(0,600)+'»\nAntworte NUR mit einem JSON-Array aus Strings, z. B. ["2 Brötchen mit Käse","Kaffee mit Milch"]. Ist nichts Essbares dabei, antworte mit [].',{modelTier:'quick'});
+      const r=await sampleFn.json('Jemand hat per Sprache gesagt, was gegessen oder getrunken wurde. Mach daraus eine kurze Liste NUR der Lebensmittel und Getränke mit Menge, so wie man sie in ein Ernährungstagebuch schreibt. Keine Füllwörter, keine Zeitangaben, nichts erfinden, Mengen und Zubereitung beibehalten. Korrekte deutsche Rechtschreibung und Grammatik: Substantive groß, jeder Eintrag beginnt groß, Nominativ statt Akkusativ („ein großer Kaffee“ statt „einen großen Kaffee“), Mengen als Ziffern („2 Brötchen mit Käse“, „1 Banane“, „½ Brötchen“), Hörfehler der Spracherkennung sinnvoll korrigieren (z. B. „Brezel“ statt „Brösel“, wenn klar gemeint).\nGesagt: «'+raw.slice(0,600)+'»\nAntworte NUR mit einem JSON-Array aus Strings, z. B. ["2 Brötchen mit Käse","Kaffee mit Milch"]. Ist nichts Essbares dabei, antworte mit [].',{modelTier:'quick'});
       if(on||ta.value!==local)return;  /* inzwischen selbst geändert: nichts überschreiben */
       if(Array.isArray(r)&&r.length){const list=r.filter(x=>typeof x==='string'&&x.trim()).slice(0,12).map(x=>x.trim()).join(', ');
         if(list){ta.value=(rbase?rbase+', ':'')+list;grow();}}
@@ -2141,7 +2155,7 @@ async function estimateWithClaude(text){
 
 Text: """${text.slice(0,600)}"""
 
-Antworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel oder Getränk, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Produktname mit Menge, höchstens 40 Zeichen, nie der ganze Satz), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).
+Antworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel oder Getränk, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Produktname mit Menge, höchstens 40 Zeichen, nie der ganze Satz; korrekte deutsche Rechtschreibung: beginnt groß, Substantive groß, Nominativ, Mengen als Ziffern, z. B. "2 Brötchen mit Käse", "1 großer Kaffee mit Milch"), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).
 Beispiel: [{"name":"½ Honigbrötchen","kcal":95,"protein":2.3,"carbs":19,"fat":0.6,"fiber":0.7,"sugar":4.5,"groups":["weissmehl","suess"]}]`;
   const arr=await sampleFn.json(prompt,{modelTier:'quick'});
   if(!Array.isArray(arr)||!arr.length)throw{code:'invalid_json'};

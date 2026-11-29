@@ -771,7 +771,8 @@ function parseFood(text){
 const GROUP_OK=['gemuese','obst','vollkorn','weissmehl','eiweiss','milch','fisch','nuesse','huelsen','suess','getraenk_zucker','fastfood','alkohol'];
 function mkItem(o){
   const n=v=>isNum(+v)&&+v>=0?r1(+v):0;
-  return{name:String(o.name||'Eintrag').slice(0,80),kcal:Math.round(clamp(+o.kcal||0,0,5000)),protein:n(o.protein),carbs:n(o.carbs),fat:n(o.fat),fiber:n(o.fiber),sugar:n(o.sugar),
+  const nm=String(o.name||'Eintrag').trim().slice(0,80);
+  return{name:nm.charAt(0).toLocaleUpperCase('de-DE')+nm.slice(1),kcal:Math.round(clamp(+o.kcal||0,0,5000)),protein:n(o.protein),carbs:n(o.carbs),fat:n(o.fat),fiber:n(o.fiber),sugar:n(o.sugar),
     groups:Array.isArray(o.groups)?o.groups.filter(g=>GROUP_OK.includes(g)):[],src:o.src||'liste'};
 }
 const QMAX=12;
@@ -1390,7 +1391,7 @@ async function estimateWithClaude(text){
 
 Text: """${text.slice(0,600)}"""
 
-Antworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel oder Getränk, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Produktname mit Menge, höchstens 40 Zeichen, nie der ganze Satz), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).
+Antworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel oder Getränk, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Produktname mit Menge, höchstens 40 Zeichen, nie der ganze Satz; korrekte deutsche Rechtschreibung: beginnt groß, Substantive groß, Nominativ, Mengen als Ziffern, z. B. "2 Brötchen mit Käse", "1 großer Kaffee mit Milch"), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).
 Beispiel: [{"name":"½ Honigbrötchen","kcal":95,"protein":2.3,"carbs":19,"fat":0.6,"fiber":0.7,"sugar":4.5,"groups":["weissmehl","suess"]}]`;
   const arr=await sampleFn.json(prompt,{modelTier:'quick'});
   if(!Array.isArray(arr)||!arr.length)throw{code:'invalid_json'};
