@@ -279,6 +279,10 @@ textarea.txt{height:auto;min-height:84px;padding:10px 12px;font-weight:500;line-
 .mi .side{display:flex;align-items:center;gap:6px}
 .mi-edit{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding-top:6px}
 .mi-edit .full{grid-column:1/-1}
+.qty-row{display:flex;gap:8px;align-items:center}
+.qty-row .inp{flex:1}
+.qty-row .icon-btn{width:42px;height:42px;font:700 1.3rem var(--font-body);border:1.5px solid var(--line);border-radius:12px}
+.mi-edit .qty .note{font-size:.82rem}
 .mi-edit .inp input{height:42px;font-size:.98rem}
 .tips{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .tip{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--surface-2)}
@@ -1343,12 +1347,49 @@ function renderFood(){
   renderAI(ms,t);
   renderFoodWeek(E);
 }
-let editId=null,quickCache=[];
+let editId=null,quickCache=[],editBase=null;
+/* Menge aus dem Namen lesen: „2 Brötchen“, „½ Honigbrötchen“, „150 g Skyr“, „Skyr (150 g)“, „1,5 l Wasser“ */
+const FRAC={'½':.5,'¼':.25,'¾':.75,'⅓':1/3,'⅔':2/3};
+const UNIT_RE='(g|kg|ml|l|cl|el|tl|stück|stk\\.?|scheiben?|portionen?|gläser|glas|tassen?|becher|dosen?|flaschen?|teller|schüsseln?|riegel|kugeln?|hand ?voll|prisen?)';
+function qtyOf(name){
+  const n=String(name||'').trim();
+  let m=new RegExp('^(\\d+(?:[.,]\\d+)?\\s*[½¼¾⅓⅔]?|[½¼¾⅓⅔])\\s*(?:'+UNIT_RE+'(?=\\s|$))?\\s*(.*)$','i').exec(n);
+  if(m&&m[1]){const raw=m[1].replace(/\s/g,'');const f=FRAC[raw.slice(-1)]||0;const i=f?parseFloat(raw.slice(0,-1).replace(',','.'))||0:parseFloat(raw.replace(',','.'));
+    return{n:i+f,unit:m[2]||'',pos:'start',rest:m[3],raw:m[0]};}
+  m=new RegExp('^(.*?)\\s*\\((\\d+(?:[.,]\\d+)?)\\s*'+UNIT_RE+'\\)\\s*$','i').exec(n);
+  if(m)return{n:parseFloat(m[2].replace(',','.')),unit:m[3],pos:'paren',rest:m[1]};
+  return{n:1,unit:'',pos:'none',rest:n};
+}
+const fmtQty=n=>{const w=Math.floor(n+1e-9),f=n-w,F=[[.5,'½'],[.25,'¼'],[.75,'¾']].find(([v])=>Math.abs(f-v)<.01);
+  if(F)return (w?w:'')+F[1];return String(Math.round(n*100)/100).replace('.',',');};
+function nameWithQty(name,n){
+  const q=qtyOf(name),t=fmtQty(n);
+  const U=[['Scheiben','Scheibe'],['Portionen','Portion'],['Tassen','Tasse'],['Gläser','Glas'],['Dosen','Dose'],['Flaschen','Flasche'],['Kugeln','Kugel'],['Schüsseln','Schüssel'],['Prisen','Prise']];
+  let u=q.unit;const pl=U.find(x=>x[0].toLowerCase()===u.toLowerCase()),sg=U.find(x=>x[1].toLowerCase()===u.toLowerCase());
+  if(n<=1&&pl)u=pl[1];else if(n>1&&sg)u=sg[0];
+  if(q.pos==='start')return t+(u?' '+u:'')+' '+q.rest;
+  if(q.pos==='paren')return q.rest+' ('+t+' '+q.unit+')';
+  return n===1?name:t+' × '+name;
+}
+function qtyApply(){
+  const el=$('#e-qty');if(!el||!editBase)return;
+  const raw=el.value.trim().replace(/\s/g,'');const f=FRAC[raw.slice(-1)]||0;
+  const v=f?(parseFloat(raw.slice(0,-1).replace(',','.'))||0)+f:num(raw);
+  if(v===null||isNaN(v)||v<=0)return;
+  const k=v/editBase.q;
+  const set=(id,x,int)=>{const i=$(id);if(i)i.value=int?String(Math.round(x)):fmtG(r1(x));};
+  set('#e-kcal',editBase.kcal*k,true);set('#e-prot',editBase.protein*k);set('#e-carb',editBase.carbs*k);
+  set('#e-fat',editBase.fat*k);set('#e-fib',editBase.fiber*k);set('#e-sug',editBase.sugar*k);
+  $('#e-name').value=nameWithQty(editBase.name,v);
+}
 function mealRow(m){
   const pills=m.groups.slice(0,4).map(g=>`<span class="pill">${ic(GICON[g]||'plus')}${GLABEL[g]||g}</span>`).join('');
   if(editId===m.id)return `<div class="mi" data-id="${esc(m.id)}"><div class="nm">${esc(m.name)}</div><div class="side"></div>
     <div class="mi-edit">
       <div class="field full"><label for="e-name">Name</label><input class="txt" id="e-name" value="${esc(m.name)}"></div>
+      ${(()=>{const q=qtyOf(m.name);return `<div class="field full qty"><label for="e-qty">Menge${q.unit?' in '+esc(q.unit):''}</label>
+        <div class="qty-row"><button type="button" class="icon-btn" data-qstep="-1" aria-label="Weniger">−</button><div class="inp"><input id="e-qty" inputmode="decimal" value="${fmtQty(q.n)}" data-base="${q.n}" autocomplete="off"></div><button type="button" class="icon-btn" data-qstep="1" aria-label="Mehr">+</button></div>
+        <span class="note">Alle Werte passen sich automatisch an.</span></div>`;})()}
       <div class="field"><label for="e-kcal">kcal</label><div class="inp"><input id="e-kcal" inputmode="numeric" value="${m.kcal}"></div></div>
       <div class="field"><label for="e-prot">Eiweiß g</label><div class="inp"><input id="e-prot" inputmode="decimal" value="${fmtG(m.protein)}"></div></div>
       <div class="field"><label for="e-carb">KH g</label><div class="inp"><input id="e-carb" inputmode="decimal" value="${fmtG(m.carbs)}"></div></div>
@@ -1362,9 +1403,22 @@ function mealRow(m){
     <button class="icon-btn" type="button" data-mdel="${esc(m.id)}" aria-label="${esc(m.name)} löschen">${ic('trash')}</button></div>
     <div class="vals"><span class="pill">${ic('egg')}${fmtG(m.protein)} g Eiweiß</span>${pills}</div></div>`;
 }
+$('#mealList').addEventListener('input',ev=>{
+  if(ev.target.id==='e-qty')qtyApply();
+  /* Wer Name oder Werte selbst ändert, setzt die Grundlage für die Menge neu */
+  else if(editBase&&ev.target.closest('.mi-edit')&&ev.target.id!=='e-name'){const q=$('#e-qty');const g=id=>{const v=num($(id).value);return v===null||isNaN(v)?0:v;};
+    const r=q.value.trim();const f=FRAC[r.slice(-1)]||0;const qv=f?(parseFloat(r.slice(0,-1).replace(',','.'))||0)+f:num(r);
+    if(qv>0)editBase={...editBase,name:$('#e-name').value,q:qv,kcal:g('#e-kcal'),protein:g('#e-prot'),carbs:g('#e-carb'),fat:g('#e-fat'),fiber:g('#e-fib'),sugar:g('#e-sug')};}
+});
 $('#mealList').addEventListener('click',async ev=>{
   const ed=ev.target.closest('[data-medit]'),del=ev.target.closest('[data-mdel]'),sv=ev.target.closest('[data-msave]'),cn=ev.target.closest('[data-mcancel]');
-  if(ed){editId=ed.dataset.medit;render();const n=$('#e-kcal');if(n)n.focus();}
+  if(ed){editId=ed.dataset.medit;const m0=state.meals.find(x=>x.id===editId);
+    editBase=m0?{name:m0.name,q:qtyOf(m0.name).n||1,kcal:m0.kcal,protein:m0.protein,carbs:m0.carbs,fat:m0.fat,fiber:m0.fiber,sugar:m0.sugar}:null;
+    render();const n=$('#e-qty');if(n)n.focus();}
+  const qs=ev.target.closest('[data-qstep]');
+  if(qs){const el=$('#e-qty');const cur=(()=>{const r=el.value.trim().replace(/\s/g,'');const f=FRAC[r.slice(-1)]||0;return f?(parseFloat(r.slice(0,-1).replace(',','.'))||0)+f:(num(r)||0);})();
+    const st=editBase&&editBase.q>=20?(editBase.q>=100?25:5):(cur<1||(cur===1&&+qs.dataset.qstep<0)?.5:1);
+    const nv=Math.max(Math.min(st,.5),Math.round((cur+st*+qs.dataset.qstep)*2)/2);el.value=fmtQty(nv);qtyApply();}
   if(cn){editId=null;render();}
   if(del&&armDelete(del)){try{await delDoc('meals',del.dataset.mdel);toast('Eintrag gelöscht.');}catch(x){toast('Löschen hat nicht geklappt.',true);}}
   if(sv){
