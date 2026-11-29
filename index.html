@@ -516,7 +516,7 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
     </div>
     <section class="card">
       <div class="chart-head"><h2><span data-ic="trend"></span>Gewichtsverlauf</h2>
-        <div class="seg" id="trendSeg" role="group" aria-label="Anzeige"><button type="button" data-tm="echt">Echte Werte</button><button type="button" data-tm="trend">Trend</button><button type="button" data-tm="beides">Beides</button></div></div>
+        <div class="seg" id="trendSeg" role="group" aria-label="Anzeige"><button type="button" data-tm="echt">Echte Werte</button><button type="button" data-tm="trend">Trend</button></div></div>
       <div class="legend" id="cwLegend"></div>
       <p class="note" id="trendNote"></p>
       <div class="chart" id="cw"></div>
@@ -1746,8 +1746,8 @@ function trendOf(es){
     prev=e.date;return{date:e.date,v:t};
   });
 }
-let trendMode='beides';
-try{const m=localStorage.getItem('fit-waage-trend');if(['echt','trend','beides'].includes(m))trendMode=m;}catch(e){}
+let trendMode='trend';
+try{const m=localStorage.getItem('fit-waage-trend');if(m==='echt')trendMode=m;}catch(e){}
 function svgWeight(es,goal,W){
   const H=W<520?230:270,m={l:44,r:20,t:24,b:30};
   const pts=es.map(e=>({t:parseISO(e.date).getTime(),v:e.weight,d:e.date}));
@@ -1778,8 +1778,7 @@ function svgWeight(es,goal,W){
     s+=`<path d="${line}" class="w-line"/>`;
     pts.forEach((p,i)=>{const last=i===pts.length-1;s+=`<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${last?5.5:3.2}" class="${last?'w-dot-last':'w-dot'}"><title>${fmtDate(p.d)}: ${fmt1(p.v)} kg</title></circle>`;});
   }else{
-    if(trendMode==='beides')s+=`<path d="${line}" class="raw-line"/>`;
-    pts.forEach(p=>{s+=`<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${trendMode==='beides'?3:2.4}" class="raw-dot"><title>${fmtDate(p.d)}: ${fmt1(p.v)} kg gemessen</title></circle>`;});
+    pts.forEach(p=>{s+=`<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.8" class="raw-dot"><title>${fmtDate(p.d)}: ${fmt1(p.v)} kg gemessen</title></circle>`;});
     s+=`<path d="${tr.map((p,i)=>(i?'L':'M')+X(parseISO(p.date).getTime()).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' ')}" class="tr-line"/>`;
     const T=tr[tr.length-1];s+=`<circle cx="${lx.toFixed(1)}" cy="${Y(T.v).toFixed(1)}" r="5.5" class="w-dot-last"><title>Trend ${fmt1(T.v)} kg</title></circle>`;
   }
@@ -1821,7 +1820,7 @@ function renderTrendUI(v){
   const L=[];
   if(trendMode==='echt')L.push('<span style="color:var(--go)"><i class="sw"></i><b style="color:var(--muted)">Gewicht</b></span>');
   else{L.push('<span style="color:var(--go)"><i class="sw" style="border-top-width:4px"></i><b style="color:var(--muted)">Trend (geglättet)</b></span>');
-    L.push(`<span style="color:var(--muted)"><i class="sw dash"></i><b>${trendMode==='beides'?'Gemessen':'Messpunkte'}</b></span>`);}
+    L.push(`<span style="color:var(--muted)"><i class="sw dash"></i><b>Gemessen</b></span>`);}
   L.push('<span style="color:var(--sun)"><i class="sw dash"></i><b style="color:var(--muted)">Zielgewicht</b></span>');
   $('#cwLegend').innerHTML=L.join('');
   const es=v.entries,tr=trendOf(es);
