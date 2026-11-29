@@ -406,7 +406,9 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
 .micbox{position:relative}
 .micbox textarea.txt{padding-right:56px}
 .micbtn{position:absolute;right:6px;top:6px;width:44px;height:44px;border-radius:12px;border:0;background:var(--go-soft);color:var(--go);display:grid;place-items:center;cursor:pointer}
-.micbtn .ic{width:22px;height:22px}
+.micbtn>.ic{width:22px;height:22px}
+.micprem{position:absolute;top:-6px;right:-6px;padding:2px 4px}
+.micprem .ic{width:11px;height:11px}
 .micbtn[aria-pressed="true"]{background:var(--danger);color:#fff;animation:micp 1.2s ease-in-out infinite}
 @keyframes micp{50%{box-shadow:0 0 0 7px rgba(220,60,60,.18)}}
 @media (prefers-reduced-motion:reduce){.micbtn[aria-pressed="true"]{animation:none}}
@@ -574,14 +576,14 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
         <div class="offcard" id="offCard" hidden></div>
         <div class="preminfo" id="premInfo" hidden>
           <b><span data-ic="crown"></span> Premium</b>
-          <p>Mit Premium fotografierst du dein Essen und Claude schätzt die Nährwerte. Oder du scannst den Barcode einer Verpackung und bekommst die echten Werte vom Hersteller.</p>
+          <p>Mit Premium fotografierst du dein Essen oder wählst ein Foto aus der Galerie, und Claude schätzt die Nährwerte. Du kannst einfach sagen, was du gegessen hast, statt es zu tippen. Oder du scannst den Barcode einer Verpackung und bekommst die echten Werte vom Hersteller.</p>
           <p class="note">Premium wird bald als Monatsabo angeboten. Bis dahin schaltet der Admin es frei.</p>
           <button type="button" class="btn ghost" id="premClose">Alles klar</button>
         </div>
         <form id="foodForm" novalidate>
           <div class="field"><span class="flabel">Mahlzeit</span><div class="seg" id="slotSeg"></div></div>
           <div class="field"><label for="foodText">Was hast du gegessen oder getrunken?</label>
-            <div class="micbox"><textarea class="txt" id="foodText" rows="2" placeholder="z. B. halbes Honigbrötchen, Kaffee mit Milch, 1 Paprika"></textarea><button type="button" class="micbtn" id="micBtn" aria-pressed="false" aria-label="Spracheingabe" hidden><span data-ic="mic"></span></button></div>
+            <div class="micbox"><textarea class="txt" id="foodText" rows="2" placeholder="z. B. halbes Honigbrötchen, Kaffee mit Milch, 1 Paprika"></textarea><button type="button" class="micbtn" id="micBtn" aria-pressed="false" aria-label="Spracheingabe (Premium)" hidden><span data-ic="mic"></span><span class="pbadge micprem"><span data-ic="crown"></span></span></button></div>
             <p class="note" id="micMsg" hidden></p></div>
           <details class="more" id="manualBox"><summary>Werte selbst eintragen (optional)</summary>
             <div class="fields" style="margin-top:8px">
@@ -1418,6 +1420,7 @@ $('#kNoPrem').addEventListener('change',e=>{noPremPreview=e.target.checked;try{l
   const stop=()=>{on=false;btn.setAttribute('aria-pressed','false');btn.setAttribute('aria-label','Spracheingabe');};
   btn.addEventListener('click',()=>{
     if(on&&rec){rec.stop();return;}
+    if(needPremium())return;
     try{rec=new SR();}catch(e){say('Die Spracheingabe ist in diesem Browser nicht verfügbar.',true);return;}
     rec.lang='de-DE';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
     base=ta.value.trim();

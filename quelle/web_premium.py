@@ -29,7 +29,7 @@ rep(r"""        <h2><span data-ic="plus"></span>Essen eintragen</h2>
         <div class="offcard" id="offCard" hidden></div>
         <div class="preminfo" id="premInfo" hidden>
           <b><span data-ic="crown"></span> Premium</b>
-          <p>Mit Premium fotografierst du dein Essen und Claude schätzt die Nährwerte. Oder du scannst den Barcode einer Verpackung und bekommst die echten Werte vom Hersteller.</p>
+          <p>Mit Premium fotografierst du dein Essen oder wählst ein Foto aus der Galerie, und Claude schätzt die Nährwerte. Du kannst einfach sagen, was du gegessen hast, statt es zu tippen. Oder du scannst den Barcode einer Verpackung und bekommst die echten Werte vom Hersteller.</p>
           <p class="note">Premium wird bald als Monatsabo angeboten. Bis dahin schaltet der Admin es frei.</p>
           <button type="button" class="btn ghost" id="premClose">Alles klar</button>
         </div>
