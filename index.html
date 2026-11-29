@@ -1438,37 +1438,54 @@ $('#kNoPrem').addEventListener('change',e=>{noPremPreview=e.target.checked;try{l
     return x;
   }
   async function refine(raw,local){
-    if(!sampleFn)return;
+    const rbase=base;
+    if(!sampleFn){say('Gestoppt. Passt alles? Dann auf „Auswerten und eintragen“ tippen.');return;}
     say('Claude macht daraus eine Liste …');
     try{
       const r=await sampleFn.json('Jemand hat per Sprache gesagt, was gegessen oder getrunken wurde. Mach daraus eine kurze Liste NUR der Lebensmittel und Getränke mit Menge, so wie man sie in ein Ernährungstagebuch schreibt. Keine Füllwörter, keine Zeitangaben, nichts erfinden, Mengen und Zubereitung beibehalten (z. B. „2 Brötchen mit Käse“, „Kaffee mit Milch“).\nGesagt: «'+raw.slice(0,600)+'»\nAntworte NUR mit einem JSON-Array aus Strings, z. B. ["2 Brötchen mit Käse","Kaffee mit Milch"]. Ist nichts Essbares dabei, antworte mit [].',{modelTier:'quick'});
-      if(ta.value!==local)return say('');  /* inzwischen selbst geändert: nichts überschreiben */
+      if(on||ta.value!==local)return;  /* inzwischen selbst geändert: nichts überschreiben */
       if(Array.isArray(r)&&r.length){const list=r.filter(x=>typeof x==='string'&&x.trim()).slice(0,12).map(x=>x.trim()).join(', ');
-        if(list){ta.value=(base?base+', ':'')+list;grow();}}
+        if(list){ta.value=(rbase?rbase+', ':'')+list;grow();}}
       say('Passt die Liste? Dann auf „Auswerten und eintragen“ tippen. Du kannst sie vorher noch ändern.');
     }catch(e){say('Passt alles? Dann auf „Auswerten und eintragen“ tippen.');}
   }
+  /* Zuhören läuft, bis erneut getippt wird. Handys beenden nach Sprechpausen von selbst, dann wird still neu gestartet. */
+  let spoken='',cur='',idleT=null,ended=true;
+  const show=()=>{const t=(spoken+' '+cur).trim();ta.value=(base?base+', ':'')+t;grow();ta.scrollTop=ta.scrollHeight;};
+  const armIdle=()=>{clearTimeout(idleT);idleT=setTimeout(()=>{if(on){on=false;say('');try{rec.stop();}catch(e){}}},60000);};
+  function listen(){
+    try{rec=new SR();}catch(e){finish();say('Die Spracheingabe ist in diesem Browser nicht verfügbar.',true);return;}
+    rec.lang='de-DE';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;cur='';ended=false;
+    rec.onresult=ev=>{let fin='',tmp='';for(let i=0;i<ev.results.length;i++){const r=ev.results[i];(r.isFinal?(fin+=r[0].transcript+' '):(tmp+=r[0].transcript+' '));}
+      cur=(fin+tmp).trim();heard='x';armIdle();show();};
+    rec.onerror=ev=>{const c=ev.error;if(c==='no-speech'||c==='aborted')return;
+      on=false;say(c==='not-allowed'||c==='service-not-allowed'?'Bitte erlaube der Seite den Zugriff aufs Mikrofon (Einstellungen des Browsers).':c==='network'?'Für die Spracheingabe braucht der Browser Internet.':'Die Spracheingabe hat nicht geklappt. Bitte noch einmal versuchen.',true);};
+    rec.onend=()=>{ended=true;if(cur){spoken=(spoken+' '+cur).trim();cur='';}
+      if(on){try{listen_again();}catch(e){on=false;finish();}}else finish();};
+    rec.start();
+  }
+  function listen_again(){listen();}
+  function finish(){
+    clearTimeout(idleT);stop();
+    const t=spoken.trim();spoken='';cur='';
+    if(!t){if(!(msg.classList.contains('err')&&!msg.hidden))say(base?'Gestoppt. Zum Weitersprechen wieder aufs Mikrofon tippen.':'');ta.value=base;grow();return;}
+    if(msg.classList.contains('err')&&!msg.hidden){ta.value=(base?base+', ':'')+t;grow();return;}
+    const sl=SLOT_W.find(([k,re])=>re.test(t));
+    if(sl&&slot!==sl[0]){slot=sl[0];renderSlotSeg();}
+    const local=tidy(t)||t;
+    ta.value=(base?base+', ':'')+local;grow();
+    refine(t,ta.value);
+  }
   btn.addEventListener('click',()=>{
-    if(on&&rec){rec.stop();return;}
+    if(on){on=false;btn.setAttribute('aria-pressed','false');ta.classList.remove('listening');say('Gestoppt.');try{rec.stop();}catch(e){}
+      setTimeout(()=>{if(!ended){try{rec.abort();}catch(e){}}},1500);return;}
+    if(!ended)return;
     if(needPremium())return;
-    try{rec=new SR();}catch(e){say('Die Spracheingabe ist in diesem Browser nicht verfügbar.',true);return;}
-    rec.lang='de-DE';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
-    base=ta.value.trim().replace(/[,\s]+$/,'');heard='';
-    rec.onresult=ev=>{let t='';for(let i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript;
-      heard=t.trim();ta.value=(base?base+', ':'')+heard;grow();ta.scrollTop=ta.scrollHeight;};
-    rec.onerror=ev=>{const c=ev.error;
-      say(c==='not-allowed'||c==='service-not-allowed'?'Bitte erlaube der Seite den Zugriff aufs Mikrofon (Einstellungen des Browsers).':c==='no-speech'?'Ich habe nichts gehört. Tippe aufs Mikrofon und sprich gleich los.':c==='network'?'Für die Spracheingabe braucht der Browser Internet.':c==='aborted'?'':'Die Spracheingabe hat nicht geklappt. Bitte noch einmal versuchen.',true);};
-    rec.onend=()=>{stop();
-      if(msg.classList.contains('err')&&!msg.hidden)return;
-      if(!heard){say('');return;}
-      const sl=SLOT_W.find(([k,re])=>re.test(heard));
-      if(sl&&slot!==sl[0]){slot=sl[0];renderSlotSeg();}
-      const local=tidy(heard);
-      ta.value=(base?base+', ':'')+(local||heard);grow();
-      refine(heard,ta.value);
-    };
-    try{rec.start();on=true;btn.setAttribute('aria-pressed','true');btn.setAttribute('aria-label','Spracheingabe beenden');ta.classList.add('listening');say('Ich höre zu … sag einfach, was du gegessen hast. Zum Beenden nochmal aufs Mikrofon tippen.');}
-    catch(e){stop();say('Die Spracheingabe konnte nicht starten.',true);}
+    base=ta.value.trim().replace(/[,\s]+$/,'');spoken='';cur='';heard='';
+    on=true;btn.setAttribute('aria-pressed','true');btn.setAttribute('aria-label','Spracheingabe beenden');ta.classList.add('listening');
+    say(base?'Ich höre zu … sprich einfach weiter. Zum Beenden aufs Mikrofon tippen.':'Ich höre zu … sag, was du gegessen hast. Zum Beenden nochmal aufs Mikrofon tippen.');
+    armIdle();
+    try{listen();}catch(e){on=false;finish();say('Die Spracheingabe konnte nicht starten.',true);}
   });
 })();
 
