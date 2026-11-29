@@ -1386,11 +1386,11 @@ $('#quick').addEventListener('click',async ev=>{
   try{await addItems([it]);toast(`${it.name} eingetragen.`);}catch(x){toast('Eintragen hat nicht geklappt.',true);}
 });
 async function estimateWithClaude(text){
-  const prompt=`Schätze realistisch die Nährwerte dieser Mahlzeit eines Erwachsenen in Deutschland (übliche Portionen von Bäcker, Kantine und Supermarkt). Mengenangaben im Text beachten, "halbes" heißt halbe Portion.
+  const prompt=`Schätze realistisch die Nährwerte dieser Mahlzeit eines Erwachsenen in Deutschland (übliche Portionen von Bäcker, Kantine und Supermarkt). Mengenangaben im Text beachten, "halbes" heißt halbe Portion. Der Text kann gesprochen sein: Füllwörter, Zeitangaben und ganze Sätze ignorieren, nur die Lebensmittel und Getränke zählen.
 
 Text: """${text.slice(0,600)}"""
 
-Antworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel oder Getränk, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Name mit Menge), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).
+Antworte NUR mit einem JSON-Array, ein Objekt pro Lebensmittel oder Getränk, höchstens 10 Einträge. Felder: "name" (kurzer deutscher Produktname mit Menge, höchstens 40 Zeichen, nie der ganze Satz), "kcal", "protein", "carbs", "fat", "fiber", "sugar" (Zahlen, Gramm), "groups" (Liste aus: gemuese, obst, vollkorn, weissmehl, eiweiss, milch, fisch, nuesse, huelsen, suess, getraenk_zucker, fastfood, alkohol).
 Beispiel: [{"name":"½ Honigbrötchen","kcal":95,"protein":2.3,"carbs":19,"fat":0.6,"fiber":0.7,"sugar":4.5,"groups":["weissmehl","suess"]}]`;
   const arr=await sampleFn.json(prompt,{modelTier:'quick'});
   if(!Array.isArray(arr)||!arr.length)throw{code:'invalid_json'};
