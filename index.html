@@ -403,6 +403,14 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
 .st.geplant{background:var(--sun-soft);color:var(--sun-ink)}
 .st.erledigt{background:var(--go-soft);color:var(--go)}
 .st.abgelehnt{background:var(--surface-2);color:var(--muted);text-decoration:line-through}
+.micbox{position:relative}
+.micbox textarea.txt{padding-right:56px}
+.micbtn{position:absolute;right:6px;top:6px;width:44px;height:44px;border-radius:12px;border:0;background:var(--go-soft);color:var(--go);display:grid;place-items:center;cursor:pointer}
+.micbtn .ic{width:22px;height:22px}
+.micbtn[aria-pressed="true"]{background:var(--danger);color:#fff;animation:micp 1.2s ease-in-out infinite}
+@keyframes micp{50%{box-shadow:0 0 0 7px rgba(220,60,60,.18)}}
+@media (prefers-reduced-motion:reduce){.micbtn[aria-pressed="true"]{animation:none}}
+.photo-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .prem-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .prem-row .btn[aria-pressed="true"]{background:var(--go);color:var(--on-go)}
 .prem-row .btn{align-self:stretch;min-height:52px;font-size:.95rem;padding:0 10px;flex-wrap:wrap}
@@ -552,7 +560,9 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
           <button type="button" class="btn ghost prem" id="photoBtn"><span data-ic="camera"></span>Foto vom Essen<span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
           <button type="button" class="btn ghost prem" id="scanBtn" aria-pressed="false"><span data-ic="barcode"></span><span id="scanBtnTxt">Barcode scannen</span><span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
         </div>
+        <div class="photo-pick" id="photoPick" hidden><button type="button" class="btn ghost" id="photoCam"><span data-ic="camera"></span>Foto aufnehmen</button><button type="button" class="btn ghost" id="photoGalBtn"><span data-ic="image"></span>Aus der Galerie</button></div>
         <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+        <input type="file" id="photoGal" accept="image/*" hidden>
         <p class="note" id="premStatus" hidden></p>
         <div class="scan" id="scanBox" hidden>
           <video id="scanVideo" playsinline muted hidden></video>
@@ -571,7 +581,8 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
         <form id="foodForm" novalidate>
           <div class="field"><span class="flabel">Mahlzeit</span><div class="seg" id="slotSeg"></div></div>
           <div class="field"><label for="foodText">Was hast du gegessen oder getrunken?</label>
-            <textarea class="txt" id="foodText" rows="2" placeholder="z. B. halbes Honigbrötchen, Kaffee mit Milch, 1 Paprika"></textarea></div>
+            <div class="micbox"><textarea class="txt" id="foodText" rows="2" placeholder="z. B. halbes Honigbrötchen, Kaffee mit Milch, 1 Paprika"></textarea><button type="button" class="micbtn" id="micBtn" aria-pressed="false" aria-label="Spracheingabe" hidden><span data-ic="mic"></span></button></div>
+            <p class="note" id="micMsg" hidden></p></div>
           <details class="more" id="manualBox"><summary>Werte selbst eintragen (optional)</summary>
             <div class="fields" style="margin-top:8px">
               <div class="field"><label for="mKcal">Kalorien</label><div class="inp"><input type="text" inputmode="numeric" id="mKcal" autocomplete="off"><span class="u">kcal</span></div></div>
@@ -822,6 +833,8 @@ const ICON={
   camera:'<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   barcode:'<path d="M4 6v12M7 6v12M10.5 6v12M13 6v12M16.5 6v12M20 6v12"/>',
   lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  image:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8 8.5"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   crown:'<path d="M4 18h16l1-10-5 4-4-6-4 6-5-4z"/>',
   bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   coffee:'<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M11.5 3v3"/>'
@@ -1188,8 +1201,10 @@ $('#premClose').addEventListener('click',()=>{$('#premInfo').hidden=true;});
 $('#photoBtn').addEventListener('click',()=>{
   if(needPremium())return;
   if(!sampleFn){premStatus('Die Claude-Auswertung ist gerade nicht erreichbar. Bitte später noch einmal versuchen.',true);return;}
-  $('#photoIn').click();
+  $('#photoPick').hidden=!$('#photoPick').hidden;
 });
+$('#photoCam').addEventListener('click',()=>{$('#photoPick').hidden=true;$('#photoIn').click();});
+$('#photoGalBtn').addEventListener('click',()=>{$('#photoPick').hidden=true;$('#photoGal').click();});
 async function shrinkImage(file){
   const img=await createImageBitmap(file);
   const k=Math.min(1,1280/Math.max(img.width,img.height));
@@ -1197,7 +1212,7 @@ async function shrinkImage(file){
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',0.82).split(',')[1];
 }
-$('#photoIn').addEventListener('change',async e=>{
+async function onPhoto(e){
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||premBusy)return;
   premBusy=true;$('#photoBtn').disabled=true;premStatus('Claude schaut sich dein Foto an …');
   try{
@@ -1218,7 +1233,9 @@ $('#photoIn').addEventListener('change',async e=>{
     const c=x&&x.code;
     premStatus(c==='premium_required'?'Für Fotos brauchst du Premium.':c==='rate_limited'?'Heute sind die Claude-Auswertungen aufgebraucht oder Claude ist ausgelastet. Bitte später noch einmal.':c==='invalid_json'?'Claude konnte das Foto nicht sicher auswerten. Versuch es noch einmal.':'Das Foto konnte nicht ausgewertet werden. Bitte noch einmal versuchen.',true);
   }finally{premBusy=false;$('#photoBtn').disabled=false;}
-});
+}
+$('#photoIn').addEventListener('change',onPhoto);
+$('#photoGal').addEventListener('change',onPhoto);
 
 /* Barcode: Kamera mit BarcodeDetector, sonst Nummer eintippen; Nährwerte von Open Food Facts */
 let scanStream=null,scanTimer=null,offProduct=null;
@@ -1390,6 +1407,29 @@ $('#kAdmFbList').addEventListener('click',async e=>{
   if(e.target.closest('[data-fdel-ok]')){const {error}=await sb.rpc('fit_admin_feedback_loeschen',{p_id:id});if(error){toast('Löschen hat nicht geklappt.',true);return;}admFb=admFb.filter(x=>x.id!==id);admFbConfirm=null;toast('Vorschlag gelöscht.');renderAdmFb();}
 });
 $('#kNoPrem').addEventListener('change',e=>{noPremPreview=e.target.checked;try{localStorage.setItem('fit-waage-ohne-premium',noPremPreview?'1':'0');}catch(x){}renderPremium();render();toast(noPremPreview?'Ansicht ohne Premium ist an.':'Premium-Ansicht ist wieder an.');});
+
+/* ---------- Spracheingabe beim Essen ---------- */
+(function(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,btn=$('#micBtn'),msg=$('#micMsg'),ta=$('#foodText');
+  if(!SR)return;
+  btn.hidden=false;
+  let rec=null,base='',on=false;
+  const say=(t,bad)=>{msg.textContent=t||'';msg.hidden=!t;msg.className=bad?'err':'note';};
+  const stop=()=>{on=false;btn.setAttribute('aria-pressed','false');btn.setAttribute('aria-label','Spracheingabe');};
+  btn.addEventListener('click',()=>{
+    if(on&&rec){rec.stop();return;}
+    try{rec=new SR();}catch(e){say('Die Spracheingabe ist in diesem Browser nicht verfügbar.',true);return;}
+    rec.lang='de-DE';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+    base=ta.value.trim();
+    rec.onresult=ev=>{let t='';for(let i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript;
+      ta.value=(base?base+', ':'')+t.trim();};
+    rec.onerror=ev=>{const c=ev.error;
+      say(c==='not-allowed'||c==='service-not-allowed'?'Bitte erlaube der Seite den Zugriff aufs Mikrofon (Einstellungen des Browsers).':c==='no-speech'?'Ich habe nichts gehört. Tippe aufs Mikrofon und sprich gleich los.':c==='network'?'Für die Spracheingabe braucht der Browser Internet.':'Die Spracheingabe hat nicht geklappt. Bitte noch einmal versuchen.',true);};
+    rec.onend=()=>{stop();if(!msg.classList.contains('err'))say(ta.value.trim()?'Passt alles? Dann auf „Auswerten und eintragen“ tippen.':'');};
+    try{rec.start();on=true;btn.setAttribute('aria-pressed','true');btn.setAttribute('aria-label','Spracheingabe beenden');say('Ich höre zu … sag einfach, was du gegessen hast.');}
+    catch(e){stop();say('Die Spracheingabe konnte nicht starten.',true);}
+  });
+})();
 
 /* ---------- Konto-Seite ---------- */
 function renderKonto(){

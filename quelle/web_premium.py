@@ -4,6 +4,8 @@
 rep(r"""  coffee:'""", r"""  camera:'<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   barcode:'<path d="M4 6v12M7 6v12M10.5 6v12M13 6v12M16.5 6v12M20 6v12"/>',
   lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  image:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8 8.5"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   crown:'<path d="M4 18h16l1-10-5 4-4-6-4 6-5-4z"/>',
   coffee:'""")
 
@@ -13,7 +15,9 @@ rep(r"""        <h2><span data-ic="plus"></span>Essen eintragen</h2>
           <button type="button" class="btn ghost prem" id="photoBtn"><span data-ic="camera"></span>Foto vom Essen<span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
           <button type="button" class="btn ghost prem" id="scanBtn" aria-pressed="false"><span data-ic="barcode"></span><span id="scanBtnTxt">Barcode scannen</span><span class="pbadge"><span data-ic="crown"></span>Premium</span></button>
         </div>
+        <div class="photo-pick" id="photoPick" hidden><button type="button" class="btn ghost" id="photoCam"><span data-ic="camera"></span>Foto aufnehmen</button><button type="button" class="btn ghost" id="photoGalBtn"><span data-ic="image"></span>Aus der Galerie</button></div>
         <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+        <input type="file" id="photoGal" accept="image/*" hidden>
         <p class="note" id="premStatus" hidden></p>
         <div class="scan" id="scanBox" hidden>
           <video id="scanVideo" playsinline muted hidden></video>
@@ -62,8 +66,10 @@ $('#premClose').addEventListener('click',()=>{$('#premInfo').hidden=true;});
 $('#photoBtn').addEventListener('click',()=>{
   if(needPremium())return;
   if(!sampleFn){premStatus('Die Claude-Auswertung ist gerade nicht erreichbar. Bitte später noch einmal versuchen.',true);return;}
-  $('#photoIn').click();
+  $('#photoPick').hidden=!$('#photoPick').hidden;
 });
+$('#photoCam').addEventListener('click',()=>{$('#photoPick').hidden=true;$('#photoIn').click();});
+$('#photoGalBtn').addEventListener('click',()=>{$('#photoPick').hidden=true;$('#photoGal').click();});
 async function shrinkImage(file){
   const img=await createImageBitmap(file);
   const k=Math.min(1,1280/Math.max(img.width,img.height));
@@ -71,7 +77,7 @@ async function shrinkImage(file){
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',0.82).split(',')[1];
 }
-$('#photoIn').addEventListener('change',async e=>{
+async function onPhoto(e){
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||premBusy)return;
   premBusy=true;$('#photoBtn').disabled=true;premStatus('Claude schaut sich dein Foto an …');
   try{
@@ -92,7 +98,9 @@ $('#photoIn').addEventListener('change',async e=>{
     const c=x&&x.code;
     premStatus(c==='premium_required'?'Für Fotos brauchst du Premium.':c==='rate_limited'?'Heute sind die Claude-Auswertungen aufgebraucht oder Claude ist ausgelastet. Bitte später noch einmal.':c==='invalid_json'?'Claude konnte das Foto nicht sicher auswerten. Versuch es noch einmal.':'Das Foto konnte nicht ausgewertet werden. Bitte noch einmal versuchen.',true);
   }finally{premBusy=false;$('#photoBtn').disabled=false;}
-});
+}
+$('#photoIn').addEventListener('change',onPhoto);
+$('#photoGal').addEventListener('change',onPhoto);
 
 /* Barcode: Kamera mit BarcodeDetector, sonst Nummer eintippen; Nährwerte von Open Food Facts */
 let scanStream=null,scanTimer=null,offProduct=null;
