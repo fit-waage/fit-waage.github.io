@@ -115,7 +115,7 @@ function renderMyFb(){
   const el=$('#kMyFbList');
   if(myFb===null){el.innerHTML='<li class="note">Lade …</li>';return;}
   el.innerHTML=myFb.length?myFb.map(f=>`<li class="fbrow"><span class="meta">${ic(FB_ART[f.art]?FB_ART[f.art].i:'bulb')} ${esc(FB_ART[f.art]?FB_ART[f.art].l:f.art)} · ${esc(f.bereich||'')} · ${fbDate(f.erstellt)} <span class="st ${esc(f.status)}">${esc(FB_ST[f.status]||f.status)}</span></span><span class="t">${esc(f.text)}</span>${f.antwort?`<span class="ans"><b>Antwort:</b> ${esc(f.antwort)}</span>`:''}</li>`).join('')
-    :'<li class="empty">Du hast noch keine Vorschläge geschickt. Oben rechts beim Glühbirnen-Symbol kannst du jederzeit einen schreiben.</li>';
+    :'<li class="empty">Du hast noch keine Vorschläge geschickt. Oben links beim gelben Knopf „Vorschlag“ kannst du jederzeit einen schreiben.</li>';
 }
 var adminFbLoaded=false,admFbConfirm=null;
 async function loadAdmFb(){
