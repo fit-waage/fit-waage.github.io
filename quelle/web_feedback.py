@@ -15,7 +15,7 @@ rep(r"""<div class="toast" id="toast" role="status">""", r"""<div class="sheet" 
     <div id="fbForm">
       <p class="lead">Was fehlt dir, was stört dich, was gefällt dir? Dein Vorschlag landet direkt beim Entwickler der Fit-Waage.</p>
       <div class="seg" id="fbArt" role="group" aria-label="Art"><button type="button" data-fa="idee" aria-pressed="true"><span data-ic="bulb"></span>Idee</button><button type="button" data-fa="fehler" aria-pressed="false"><span data-ic="alert"></span>Fehler</button><button type="button" data-fa="lob" aria-pressed="false"><span data-ic="heart"></span>Lob</button></div>
-      <div class="field"><label for="fbText" id="fbLabel">Deine Idee</label><textarea class="txt" id="fbText" rows="5" maxlength="2000" placeholder="z. B. Ich hätte gern eine Erinnerung zum Wiegen am Morgen."></textarea></div>
+      <div class="field"><label for="fbText" id="fbLabel">Deine Idee</label><div class="micbox"><textarea class="txt" id="fbText" rows="5" maxlength="2000" placeholder="z. B. Ich hätte gern eine Erinnerung zum Wiegen am Morgen."></textarea><button type="button" class="micbtn" id="fbMic" aria-pressed="false" aria-label="Vorschlag sprechen" hidden><span data-ic="mic"></span></button></div><p class="note" id="fbMicMsg" hidden></p></div>
       <p class="note" id="fbBereich"></p>
       <p class="err" id="fbErr" hidden></p>
       <div class="seg"><button type="button" class="btn" id="fbSend"><span data-ic="check"></span>Absenden</button><button type="button" class="btn ghost" id="fbCancel">Abbrechen</button></div>
@@ -82,19 +82,50 @@ var fbArt='idee',fbBusy=false,myFb=null,admFb=null,admFbFilter='offen',fbFrom='g
 function setFbArt(a){fbArt=a;$('#fbArt').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fa===a)));$('#fbText').placeholder=FB_ART[a].ph;$('#fbLabel').textContent=FB_ART[a].lab;}
 function openFb(){
   if(state.mode!=='db'){toast('Melde dich an, um Vorschläge zu senden.',true);return;}
-  fbFrom=tab;setFbArt('idee');$('#fbText').value='';showErr('#fbErr','');
+  fbMicStop();fbMicSay('');fbFrom=tab;setFbArt('idee');$('#fbText').value='';showErr('#fbErr','');
   $('#fbBereich').textContent='Bereich: '+(TAB_L[fbFrom]||fbFrom);
   $('#fbForm').hidden=false;$('#fbDone').hidden=true;$('#fbSheet').hidden=false;setTimeout(()=>$('#fbText').focus(),50);
 }
-function closeFb(){$('#fbSheet').hidden=true;}
+function closeFb(){fbMicStop();$('#fbSheet').hidden=true;}
 $('#fbOpen').addEventListener('click',openFb);
 $('#kFbNew').addEventListener('click',openFb);
 $('#fbCancel').addEventListener('click',closeFb);
 $('#fbClose').addEventListener('click',closeFb);
 $('#fbSheet').addEventListener('click',e=>{if(e.target.id==='fbSheet')closeFb();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#fbSheet').hidden)closeFb();});
+/* Spracheingabe für Vorschläge (für alle, ohne Premium): Mikrofon antippen, sprechen, erneut antippen zum Stoppen */
+var fbMicStop=()=>{},fbMicSay=()=>{};
+(function(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,btn=$('#fbMic'),ta=$('#fbText'),msg=$('#fbMicMsg');
+  fbMicSay=(t,bad)=>{msg.textContent=t||'';msg.hidden=!t;msg.className=bad?'err':'note';};
+  if(!SR)return;
+  btn.hidden=false;
+  let rec=null,on=false,base='',heard='';
+  const cap=x=>x?x.charAt(0).toLocaleUpperCase('de-DE')+x.slice(1):x;
+  const join=(a,b)=>a&&b?a.replace(/\s+$/,'')+(/[.!?]$/.test(a.trim())?' ':' ')+b:(a||b);
+  const off=()=>{btn.setAttribute('aria-pressed','false');btn.setAttribute('aria-label','Vorschlag sprechen');ta.classList.remove('listening');};
+  fbMicStop=()=>{if(!on)return;on=false;off();try{rec&&rec.stop();}catch(e){}fbMicSay(ta.value.trim()?'Fertig. Du kannst den Text noch ändern und dann absenden.':'');};
+  const start=()=>{
+    rec=new SR();rec.lang='de-DE';rec.continuous=true;rec.interimResults=true;
+    rec.onresult=e=>{let fin='',tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else tmp+=r[0].transcript;}
+      if(fin){heard=join(heard,cap(fin.trim()));}
+      ta.value=join(base,join(heard,tmp.trim())).slice(0,2000);ta.scrollTop=ta.scrollHeight;};
+    rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){on=false;off();fbMicSay('Kein Zugriff aufs Mikrofon. Bitte im Browser erlauben.',true);}};
+    rec.onend=()=>{if(on){base=join(base,heard);heard='';try{start();}catch(e){on=false;off();}}};
+    rec.start();
+  };
+  btn.addEventListener('mousedown',e=>e.preventDefault());
+  btn.addEventListener('click',()=>{
+    if(on){fbMicStop();return;}
+    on=true;base=ta.value.trim();heard='';
+    btn.setAttribute('aria-pressed','true');btn.setAttribute('aria-label','Zuhören beenden');ta.classList.add('listening');
+    fbMicSay('Ich höre zu … Sprich deinen Vorschlag. Zum Beenden das Mikrofon erneut antippen.');
+    try{start();}catch(e){on=false;off();fbMicSay('Spracheingabe konnte nicht starten.',true);}
+  });
+})();
 $('#fbArt').addEventListener('click',e=>{const b=e.target.closest('[data-fa]');if(b)setFbArt(b.dataset.fa);});
 $('#fbSend').addEventListener('click',async()=>{
+  fbMicStop();
   const t=$('#fbText').value.trim();
   if(t.length<3)return showErr('#fbErr','Schreib bitte ein paar Worte dazu.');
   if(fbBusy)return;fbBusy=true;$('#fbSend').disabled=true;showErr('#fbErr','');
