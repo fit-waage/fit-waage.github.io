@@ -582,7 +582,7 @@ button.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:n
         <div class="preminfo" id="premInfo" hidden>
           <b><span data-ic="crown"></span> Premium</b>
           <p>Mit Premium fotografierst du dein Essen oder wählst ein Foto aus der Galerie, und Claude schätzt die Nährwerte. Du kannst einfach sagen, was du gegessen hast, statt es zu tippen. Oder du scannst den Barcode einer Verpackung und bekommst die echten Werte vom Hersteller.</p>
-          <p class="note">Premium wird bald als Monatsabo angeboten. Bis dahin schaltet der Admin es frei.</p>
+          <p class="note" id="premNote">Neue Nutzer können Premium 7 Tage kostenlos testen. Danach gibt es Premium bald als Monatsabo.</p>
           <button type="button" class="btn ghost" id="premClose">Alles klar</button>
         </div>
         <form id="foodForm" novalidate>
@@ -904,6 +904,10 @@ const FOODS=[
  ['Hähnchenbrust (150 g)',165,34,0,2.5,0,0,['eiweiss'],['hähnchen','huhn','chicken','pute','geflügel']],
  ['Rindfleisch (180 g)',300,45,0,13,0,0,['eiweiss'],['steak','rind']],
  ['Bratwurst',300,13,1,27,0,0,['fastfood'],['bratwurst']],
+ ['Cevapcici (Stück)',70,4.8,.6,5.4,0,0,['eiweiss','fastfood'],['cevapcici','cevapčići','ćevapčići','cevaps','cevap','evap']],
+ ['Frikadelle',230,14,8,16,.5,1,['eiweiss'],['frikadelle','bulette','fleischpflanzerl','fleischküchle']],
+ ['Schnitzel (paniert)',420,30,20,24,1,1,['eiweiss','fastfood'],['schnitzel']],
+ ['Gyros (200 g)',480,36,4,35,0,1,['eiweiss','fastfood'],['gyros']],
  ['Currywurst mit Pommes',850,25,80,47,5,15,['fastfood'],['currywurst']],
  ['Pommes (150 g)',450,5,55,23,4,0,['fastfood'],['pommes','fritten']],
  ['Pizza',850,35,100,32,6,8,['fastfood','weissmehl'],['pizza']],
@@ -1128,7 +1132,10 @@ function looseJSON(t){
 }
 const AI={json:async(prompt,opt)=>{const r=await aiCall({prompt,tier:opt&&opt.modelTier==='quick'?'quick':'default'});return looseJSON(String(r&&r.text||''));}};
 async function setupAI(){
-  try{const r=await aiCall({ping:true});sampleFn=r&&r.ok?AI:null;}catch(e){sampleFn=null;}
+  for(let i=0;i<2&&!sampleFn;i++){
+    try{const r=await aiCall({ping:true});sampleFn=r&&r.ok?AI:null;}catch(e){sampleFn=null;}
+    if(!sampleFn&&i===0)await new Promise(r=>setTimeout(r,3000));
+  }
   render();
 }
 
@@ -1195,16 +1202,22 @@ $('#authForm').addEventListener('submit',async ev=>{
 });
 
 /* ---------- Premium: Foto vom Essen & Barcode ---------- */
-let premiumBis=null,premBusy=false;
+let premiumBis=null,premBusy=false,premiumQuelle=null;
 const isPremium=()=>state.mode==='db'&&!!premiumBis&&new Date(premiumBis)>new Date()&&!(isAdmin&&noPremPreview);
 async function loadPremium(){
   if(state.mode!=='db')return;
-  try{const {data}=await sb.from('fit_premium').select('bis').maybeSingle();premiumBis=data&&data.bis||null;}catch(e){}
+  /* Neue Nutzer bekommen beim ersten Anmelden einmalig 7 Tage Premium zum Testen (entscheidet die Datenbank) */
+  let neu=false;try{const r=await sb.rpc('fit_test_start');neu=!!(r&&r.data===true);}catch(e){}
+  try{const {data}=await sb.from('fit_premium').select('bis,quelle').maybeSingle();premiumBis=data&&data.bis||null;premiumQuelle=data&&data.quelle||null;}catch(e){}
+  if(neu&&isPremium())setTimeout(()=>toast('Willkommen! Du kannst alle Premium-Funktionen 7 Tage lang kostenlos testen.'),1200);
   renderPremium();render();
 }
 function renderPremium(){const p=isPremium();document.querySelectorAll('.pbadge').forEach(b=>b.hidden=p);}
 function premStatus(t,bad){const el=$('#premStatus');el.textContent=t||'';el.hidden=!t;el.className=bad?'err':'note';}
-function needPremium(){if(isPremium())return false;$('#premInfo').hidden=false;$('#premInfo').scrollIntoView({behavior:'smooth',block:'nearest'});return true;}
+const testVorbei=()=>premiumQuelle==='test'&&!!premiumBis&&new Date(premiumBis)<=new Date();
+function needPremium(){if(isPremium())return false;
+  $('#premNote').textContent=testVorbei()?'Deine 7 Tage Premium zum Testen sind vorbei. Premium gibt es bald als Monatsabo, dann kannst du es wieder freischalten.':'Neue Nutzer können Premium 7 Tage kostenlos testen. Danach gibt es Premium bald als Monatsabo.';
+  $('#premInfo').hidden=false;$('#premInfo').scrollIntoView({behavior:'smooth',block:'nearest'});return true;}
 $('#premClose').addEventListener('click',()=>{$('#premInfo').hidden=true;});
 $('#photoBtn').addEventListener('click',()=>{
   if(needPremium())return;
@@ -1543,7 +1556,8 @@ function renderKonto(){
   const cloud=state.mode==='db';
   $('#kWho').textContent=cloud?`Angemeldet als ${me&&me.email||''}. Deine Daten liegen geschützt in deinem Konto und sind auf allen Geräten gleich.`:'Du nutzt die Fit-Waage ohne Konto. Die Daten liegen nur in diesem Browser. Mit einem Konto hast du sie auf allen Geräten.';
   $('#kCloud').hidden=!cloud;$('#kLocal').hidden=cloud;
-  $('#kPrem').innerHTML=cloud?(isPremium()?ic('crown')+' Premium aktiv'+(new Date(premiumBis).getFullYear()<2090?' bis '+new Date(premiumBis).toLocaleDateString('de-DE'):''):ic('lock')+' Basis-Version. Foto vom Essen und Barcode-Scan gibt es mit Premium.'):'';
+  $('#kPrem').innerHTML=cloud?(isPremium()?ic('crown')+(premiumQuelle==='test'?' Premium-Test aktiv bis '+new Date(premiumBis).toLocaleDateString('de-DE')+' (noch '+Math.max(1,Math.ceil((new Date(premiumBis)-new Date())/864e5))+' Tage). Danach gibt es Premium bald als Monatsabo.':' Premium aktiv'+(new Date(premiumBis).getFullYear()<2090?' bis '+new Date(premiumBis).toLocaleDateString('de-DE'):''))
+    :ic('lock')+(testVorbei()?' Dein Premium-Test ist vorbei. Premium gibt es bald als Monatsabo, dann kannst du es wieder freischalten.':' Basis-Version. Foto vom Essen, Spracheingabe beim Essen und Barcode-Scan gibt es mit Premium.')):'';
   const lo=readLocal();
   $('#kLocalImport').hidden=!(cloud&&lo&&((lo.entries||[]).length||(lo.meals||[]).length||(lo.acts||[]).length));
   $('#kAdmin').hidden=!(cloud&&isAdmin);
@@ -1610,7 +1624,7 @@ $('#kAdmRows').addEventListener('click',async e=>{
   if(k==='prem-1m'||k==='prem-1y'){const b=new Date();if(k==='prem-1m')b.setMonth(b.getMonth()+1);else b.setFullYear(b.getFullYear()+1);run(()=>rpc('fit_admin_set_premium',{uid:u.id,p_bis:b.toISOString()}),u.email+' hat Premium bis '+b.toLocaleDateString('de-DE')+'.');}
   if(k==='prem-off')run(()=>rpc('fit_admin_set_premium',{uid:u.id,p_bis:null}),'Premium für '+u.email+' beendet.');
 });
-$('#kOut').addEventListener('click',async()=>{try{await sb.auth.signOut();}catch(e){}me=null;isAdmin=false;adminLoaded=false;sampleFn=null;premiumBis=null;myFb=null;admFb=null;adminFbLoaded=false;renderPremium();state.mode='loading';resetState();showAuth('login');});
+$('#kOut').addEventListener('click',async()=>{try{await sb.auth.signOut();}catch(e){}me=null;isAdmin=false;adminLoaded=false;sampleFn=null;premiumBis=null;premiumQuelle=null;myFb=null;admFb=null;adminFbLoaded=false;renderPremium();state.mode='loading';resetState();showAuth('login');});
 $('#kLogin').addEventListener('click',()=>{lsSet(MKEY,null);showAuth('signup');});
 $('#kPw').addEventListener('click',async()=>{
   try{const {error}=await sb.auth.resetPasswordForEmail(me.email,{redirectTo:location.origin+location.pathname});if(error)throw error;toast('Wir haben dir einen Link zum neuen Passwort geschickt.');}
@@ -2255,11 +2269,12 @@ $('#foodForm').addEventListener('submit',async ev=>{
   const btn=$('#foodBtn');btn.disabled=true;$('#foodBtnTxt').textContent=sampleFn&&mk===null?'Claude schätzt …':'Speichere …';
   try{
     let items;
+    if(mk===null&&!sampleFn&&state.mode==='db'){try{const r=await aiCall({ping:true});if(r&&r.ok){sampleFn=AI;$('#foodBtnTxt').textContent='Claude schätzt …';}}catch(e){}}
     if(mk!==null){
       const p=parseFood(text);const base=p.items.length===1&&!p.miss.length?p.items[0]:mkItem({name:text});
       items=[mkItem({...base,name:text.charAt(0).toUpperCase()+text.slice(1),kcal:mk,protein:mp!==null?mp:base.protein,src:'manuell'})];
     }else if(sampleFn){
-      try{items=await estimateWithClaude(text);}
+      try{try{items=await estimateWithClaude(text);}catch(e1){if(e1&&(e1.code==='rate_limited'||e1.code==='session_expired'))throw e1;await new Promise(r=>setTimeout(r,800));items=await estimateWithClaude(text);}}
       catch(e){
         if(e&&(e.code==='not_granted'||e.code==='sampling_disabled'||e.code==='not_declared'))sampleFn=null;
         const p=parseFood(text);

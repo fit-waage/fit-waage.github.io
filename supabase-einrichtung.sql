@@ -161,3 +161,22 @@ begin
 end $$;
 revoke all on function public.fit_admin_feedback_loeschen(uuid) from public, anon;
 grant execute on function public.fit_admin_feedback_loeschen(uuid) to authenticated;
+
+-- 6) 7 Tage Premium zum Testen für neue Nutzer (einmalig, beim ersten Anmelden in der Fit-Waage)
+--    Neu ist, wer noch keine Fit-Waage-Daten hat oder dessen Zugang jünger als 7 Tage ist.
+--    Der Eintrag bleibt nach Ablauf stehen, damit der Test nicht ein zweites Mal startet.
+create or replace function public.fit_test_start()
+returns boolean language plpgsql security definer set search_path = public, auth as $$
+declare uid uuid := auth.uid(); erstellt timestamptz; hat_daten boolean; ende timestamptz;
+begin
+  if uid is null then return false; end if;
+  if exists (select 1 from public.fit_premium where user_id = uid) then return false; end if;
+  select created_at into erstellt from auth.users where id = uid;
+  hat_daten := exists (select 1 from public.fit_docs where user_id = uid);
+  ende := case when not hat_daten then now() + interval '7 days' else erstellt + interval '7 days' end;
+  if ende <= now() then return false; end if;
+  insert into public.fit_premium (user_id, bis, quelle) values (uid, ende, 'test') on conflict (user_id) do nothing;
+  return found;
+end $$;
+revoke all on function public.fit_test_start() from public, anon;
+grant execute on function public.fit_test_start() to authenticated;
